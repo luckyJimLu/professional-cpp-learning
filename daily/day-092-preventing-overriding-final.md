@@ -1,39 +1,8 @@
 # Day 92 · Preventing Overriding：用 final 关闭不应再变化的继承点
 
-> **主教材**：Marc Gregoire, *Professional C++, Sixth Edition*（C++23），Chapter 10 · Discovering Inheritance Techniques。  
-> **今日小节**：Preventing Overriding，约 p.370。  
-> **辅教材**：Dmitri Nesteruk, *Design Patterns in Modern C++*；只映射与本节相关的 Template Method / Strategy 设计判断，不改变主教材顺序。  
-> **仓库扩展**：[Template Method / Non-Virtual Interface](../patterns/03-behavioral-patterns.md#模板方法) 与现有 Inheritance / ownership notes。  
-> **预计用时**：60 分钟。
+> **一句话结论**：用类级或虚函数级 `final` 在编译期关闭不应再变化的扩展点，保护基类不变量并帮助去虚化优化。
 
-## ① 今日章节与建议阅读范围（约 6 分钟）
-
-今天继续 Chapter 10，不跳章：
-
-- **Chapter 10 · Discovering Inheritance Techniques**
-- 今日小节：**Preventing Overriding**
-- **建议阅读：p.370**。先回顾 Day 89–90 的 virtual、override、final overrider 与虚析构契约（约 pp.362–369），再阅读 final 如何阻止继续重写。
-- 阅读时重点回答：
-  1. final 加在类名后与加在虚函数声明后，分别关闭什么变化？
-  2. final 关闭的是整个类层级，还是某一个虚函数槽位？
-  3. 哪些行为必须固定，哪些扩展点仍应保留？
-- **下一小节**：Inheritance for Reuse，按原书顺序继续。
-
-**60 分钟安排**：阅读 6 分钟 → 昨日复习 5 分钟 → final 语言机制 12 分钟 → C / Modern C++ 对照 6 分钟 → Pattern 映射 8 分钟 → Embedded 场景 8 分钟 → 规范与 Lab 10 分钟 → 检查题 5 分钟。
-
-## ② 昨日复习 3 问（约 5 分钟）
-
-1. Day 91 复盘中，为什么 ModemController 通过 composition 持有 ByteTransport，而不是 public inherit ByteTransport？
-2. 通过 TxPipeline& 调用对象，与通过 std::unique_ptr<TxPipeline> 拥有对象，分别表达什么？virtual 是否会替调用方延长对象生命周期？
-3. 固件编译期固定 UART、设备启动时选择 UART / USB、Linux 运行期加载插件，这三种变化轴分别更适合具体类型、Strategy / virtual interface，还是受控插件边界？
-
-**复习要点：**
-
-- public inheritance 是 is-a / substitutability 承诺，不是为了转发函数或复用代码。
-- 引用和 span 表示 borrow；owner 必须比 borrower 活得更久。virtual 只负责动态分派，不负责创建、销毁、同步或延长生命周期。
-- 只有真实运行时变化轴才值得引入 Strategy / virtual；固定固件配置优先评估具体类型或 template / concept。
-
-## ③ 核心概念：final 是编译期的扩展边界（约 12 分钟）
+## 核心概念与代码
 
 ### 3.1 两种 final，关闭两种不同的变化
 
@@ -114,7 +83,9 @@ final 可能帮助编译器证明某个动态类型并进行 devirtualization，
 - **需求只是增加日志、计数、限流**：先考虑 composition；只有需要可叠加的透明包装时才考虑 Decorator。
 - **需求是替换硬件实现**：让多个具体类型实现稳定接口，而不是通过继承某个具体 UART 类来改变硬件。
 
-## ④ C 写法 vs Modern C++：从约定转为编译器约束（约 6 分钟）
+> **边界小注**：以 DMA UART 提交流程为例：
+
+## C vs Modern C++
 
 | 维度 | C / 函数表式实现 | Modern C++ |
 |---|---|---|
@@ -129,66 +100,13 @@ C 并非不能冻结函数表：可以把函数表对象设为 const，并隐藏
 
 **工程判断**：final 的价值主要是把扩展边界变成编译期契约，而不是把所有代码都改成 final。
 
-## ⑤ 设计模式映射：Template Method / NVI 与选择性 final（约 8 分钟）
+## 常见坑
 
-### 5.1 真实变化轴
+1. **把 final 加在非虚函数上**：final 的成员函数形式只适用于虚函数。普通函数不需要 final；若编译器报告 marked final but is not virtual，先检查继承契约，而不是机械添加 virtual。
+2. **过早把所有类标记 final**：这会关闭本来需要的 Fake、产品变体和扩展点。应先识别变化轴，再决定是关闭整个类、单个虚函数，还是保持接口开放。
+3. **把 final 当成 ownership / concurrency / performance 工具**：final 不会拥有对象、不延长 span 生命周期、不取消 callback、不提供锁，也不保证 devirtualization。实时路径仍要审查分配、阻塞、锁、DMA buffer、WCET 和 teardown。
 
-以 DMA UART 提交流程为例：
-
-- 输入校验、长度上限、timeout 检查、成功后的统一记账，是所有实现都必须遵守的稳定流程。
-- 底层硬件提交是具体 transport 的实现点。
-- 统计、诊断或 trace 可以是可选扩展点。
-- 如果产品需要替换 UART / USB，则变化轴是 transport 类型，应使用独立 Strategy 实现，而不是让 USB 继承 UART 具体类。
-
-### 5.2 Template Method / Non-Virtual Interface
-
-NVI 将 public 操作保持为非虚函数，由它统一执行校验和流程，再调用 protected virtual hook。它是 Template Method 思路的一种常见实现方式。
-
-~~~cpp
-class TxPipeline {
- public:
-  Status Send(std::span<const std::byte> payload) noexcept {
-    if (payload.empty()) {
-      return Status::kInvalidArgument;
-    }
-    const Status status = DoSend(payload);
-    if (status == Status::kOk) {
-      OnAccepted(payload.size());
-    }
-    return status;
-  }
-
- protected:
-  virtual Status DoSend(std::span<const std::byte> payload) noexcept = 0;
-  virtual void OnAccepted(std::size_t bytes) noexcept {}
-};
-
-class DmaUartPipeline : public TxPipeline {
- protected:
-  Status DoSend(std::span<const std::byte> payload) noexcept override final;
-  void OnAccepted(std::size_t bytes) noexcept override;
-};
-~~~
-
-这里 final 不是用来“增加抽象层”，而是把不允许后续派生类改变的硬件提交步骤关闭。OnAccepted 仍然开放，说明变化点是经过选择的，而不是全部锁死。
-
-### 5.3 Strategy、Decorator 与不过度设计
-
-- **Strategy**：UART / USB / Fake 是可替换的 transport 策略。由 composition root 选择具体实现；不要让 UsbTransport 继承 UartTransport。
-- **Decorator**：当日志、计数、限流等策略需要独立组合、叠加时，可以包装稳定接口。若只是一个局部计数器，普通成员或 composition helper 更简单。
-- **不需要 Factory**：若只有一个固定创建点，直接构造即可；不要为了 final 再引入 Factory。
-- **不需要 Observer**：本课的 OnAccepted 是同步 protected hook，不是异步事件订阅；没有多个独立订阅者就不要引入 Observer。
-- **不需要 shared_ptr**：final 不改变 owner / borrow。composition root 仍是唯一 owner，调用方通过引用借用。
-
-### 5.4 Ownership / Borrow / Lifetime
-
-- Composition root 拥有 concrete transport。
-- ModemTask / controller 通过 TxPipeline& 借用接口；borrower 必须先销毁，owner 后销毁。
-- main Lab 的 span 只在同步 Send 调用期间借用。
-- 若真实 HAL 把 buffer 交给 DMA 异步读取，必须把数据放入固定 DMA ring / pool，并让明确 owner 持有到 completion / cancel / drain。
-- 若未来加入异步 callback，必须定义 callback target owner、registration token、unregister / cancel、in-flight drain、线程上下文和销毁顺序。final 不会解决 dangling callback。
-
-## ⑥ Embedded / System Design：RTOS DMA UART 的扩展边界（约 8 分钟）
+## Embedded 边界与规范
 
 ~~~text
 Composition Root
@@ -226,7 +144,7 @@ Composition Root
 - UART / USB 的共同接口：保持开放，不标记 final。
 - Host Fake：实现共同接口即可，不应为了替换测试对象而继承某个 final 具体 driver。
 
-## ⑦ 今日编码规范（MUST / SHOULD）
+### 编码规范
 
 ### MUST 1：所有预期重写都必须标记 override；禁止进一步重写的函数使用 override final
 
@@ -286,7 +204,7 @@ class UartPipeline final : public TxPipeline {
 
 命名继续遵守 guideline：类型 PascalCase、函数 PascalCase、变量 snake_case、成员 snake_case_、常量 kPascalCase；错误使用 enum class，实时路径优先固定容量，所有阻塞操作定义 timeout。
 
-## ⑧ 可编译 Lab / 练习（约 10 分钟）
+## 可编译 Lab
 
 每个源文件均包含独立 main()，必须单独编译，不要把两个 main() 链接到同一个程序。
 
@@ -348,13 +266,7 @@ g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-092/exercise-0
 
 **通过标准**：不存在绕过校验的派生类；接口仍允许独立 Fake / USB 实现；具体 UART 实现的扩展边界明确；owner / borrow 和调用上下文可解释。
 
-## ⑨ 三个常见坑
-
-1. **把 final 加在非虚函数上**：final 的成员函数形式只适用于虚函数。普通函数不需要 final；若编译器报告 marked final but is not virtual，先检查继承契约，而不是机械添加 virtual。
-2. **过早把所有类标记 final**：这会关闭本来需要的 Fake、产品变体和扩展点。应先识别变化轴，再决定是关闭整个类、单个虚函数，还是保持接口开放。
-3. **把 final 当成 ownership / concurrency / performance 工具**：final 不会拥有对象、不延长 span 生命周期、不取消 callback、不提供锁，也不保证 devirtualization。实时路径仍要审查分配、阻塞、锁、DMA buffer、WCET 和 teardown。
-
-## ⑩ 检查题（约 5 分钟）
+## 自测与设计题
 
 ### 知识 / 代码检查
 
@@ -383,12 +295,3 @@ g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-092/exercise-0
 需求变化 → 识别变化轴 → 寻找稳定边界 → 选择 C++ 语言机制 → 判断是否需要 Pattern → 设计 owner / borrow / lifetime → 检查 Embedded / 实时约束 → Code Review。
 
 **本日结论：final 是“关闭明确不允许变化的继承点”，不是“把设计全部封死”。先确定哪些行为必须稳定，再选择 class final 或 override final；真正需要变化的部分继续通过小接口、composition 或 Strategy 暴露。**
-
-## 参考
-
-- Marc Gregoire, *Professional C++, Sixth Edition*, Chapter 10 · Discovering Inheritance Techniques；Preventing Overriding，约 p.370。
-- [O’Reilly · Professional C++, 6th Edition · Chapter 10](https://www.oreilly.com/library/view/professional-c-6th/9781394193172/c10.xhtml)
-- [cppreference · final specifier](https://en.cppreference.com/w/cpp/language/final)
-- [cppreference · virtual functions and final overrider](https://en.cppreference.com/w/cpp/language/virtual)
-- [仓库 · Template Method / Non-Virtual Interface](../patterns/03-behavioral-patterns.md#模板方法)
-- [仓库 · Embedded C++ Coding Guideline notes](../guidelines/embedded-cpp-guideline-notes.md)

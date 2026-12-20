@@ -1,51 +1,8 @@
 # Day 10 · string_view 深入：生命周期、子视图与安全解析
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：remove_prefix()、substr()、find() 可以在不复制数据的情况下缩小解析窗口，非常适合 AT response、URC 和日志字段。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| `constexpr` | **C++11** | C++14 放宽函数体限制；C++20 继续扩展可用于常量求值的操作。声明不保证每次调用都在编译期执行。 |
-| `nullptr` | **C++11** | 空指针字面量；不要与整数 0 的类型混为一谈。 |
-| 结构化绑定 | **C++17** | 如 `auto [a, b] = value;`。 |
-| `auto` 类型推导 | **C++11** | C++14 才支持普通函数返回类型推导；C++20 才支持 `auto` 形参的简写函数模板。 |
-| 原始字符串字面量 | **C++11** | 如 `R"(text)"`；不负责字符编码转换。 |
-| `std::string_view` | **C++17** | 非拥有视图；其 `starts_with` / `ends_with` 是 C++20 新增。 |
-| `string` / `string_view` 的前后缀检查 | **C++20** | `starts_with` / `ends_with`。 |
-| `std::optional` / `std::nullopt` | **C++17** | 可选值；不自带错误原因。 |
-| `std::from_chars` / `std::to_chars` | **C++17** | 整数及浮点重载均在 C++17 标准化；旧标准库的浮点支持可能滞后。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-string_view 深入：生命周期、子视图与安全解析
-
-**Chapter 2 · Strings and String Views
-今天把 std::string_view 当成“只读、非拥有、带长度的文本视图”，重点训练协议解析中的生命周期与边界意识。
-## ① 今日章节与建议阅读范围 · 5分钟
-
-### 新手起步：先知道今天在解决什么
-
-把原字符串画成长条，前缀、字段都是其中的范围。切片可以不复制，但源字符串的销毁、重分配等行为可能使视图失效。
-
-**前置检查：** 先能解释 [Day 5](day-005-pointers-nullptr-bounds.md)、[Day 8](day-008-string-string-view.md)、[Day 9](day-009-string-operations.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 2 中 string_view 的构造、访问、子视图以及与 string 的关系。阅读时持续回答：谁拥有字符存储？view 能活多久？什么时候必须复制？
-
-## ② 昨日复习 · 5分钟
-
-- string 与 string_view 最核心的所有权区别？
-
-- 为什么 from_chars 更适合协议字段解析？
-
-- 为什么硬实时路径不能默认依赖不断增长的 string？
-
-## ③ 核心概念 · 15分钟
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -59,7 +16,7 @@ string_view 深入：生命周期、子视图与安全解析
 3. 分别解析 mode 与 status。
 4. 检查缺字段和非数字路径。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 1. string_view 不拥有字符
 
@@ -77,12 +34,20 @@ remove_prefix()、substr()、find() 可以在不复制数据的情况下缩小�
 
 string_view 不保证 NUL 结尾，因此不能默认把 data() 交给依赖 NUL 的 C API。
 
-## ④ C 写法 vs 现代 C++ · 10分钟
+## C vs Modern C++
 
 C：const char* + size_t，调用双方共同维护边界。
 Modern C++：std::string_view 把地址与长度绑定成一个非拥有值对象，接口直接表达 bounded text。
 
-## ⑤ 今日编码规范 · 10分钟
+## 常见坑
+
+- 视图指向临时 `std::string`，导致后置悬空。
+
+- 把 `view.data()` 当作 NUL 结尾的 C 字符串。
+
+- from_chars 只检查 ec，不检查 ptr == end，错误接受尾部垃圾。
+
+## Embedded 边界与规范
 
 - MUST：借用关系必须明确，view 不得比底层对象活得更久。
 
@@ -107,7 +72,7 @@ std::string BuildCommand() {
 }
 ```
 
-## ⑥ 20分钟实验：Modem +CREG 零拷贝解析器
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -186,20 +151,12 @@ g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-010/main.cpp -
 /tmp/day-010
 ```
 
-## ⑦ 3 个常见坑 · 5分钟
-
-- 视图指向临时 `std::string`，导致后置悬空。
-
-- 把 `view.data()` 当作 NUL 结尾的 C 字符串。
-
-- from_chars 只检查 ec，不检查 ptr == end，错误接受尾部垃圾。
-
-## ⑧ 检查题 · 5分钟
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** `string_view::data()` 可以直接交给 `strlen` 吗？
 
 <details>

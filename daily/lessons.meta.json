@@ -123,8 +123,8 @@
       "path": "daily/day-007-week1-review-modem-control.md",
       "week": 1,
       "part": "I",
-      "chapter": 2,
-      "chapter_title": "Professional C++ Basics",
+      "chapter": 1,
+      "chapter_title": "A Crash Course in C++ and the Standard Library",
       "title": "第 1 周复盘：Modem 控制模块",
       "duration": 60,
       "status": "published",
@@ -2506,6 +2506,466 @@
       "lab": "examples/day-093/main.cpp",
       "previous": 92,
       "next": 94
+    },
+    {
+      "path": "daily/day-094-inheritance-for-polymorphism.md",
+      "week": 14,
+      "part": "III",
+      "chapter": 10,
+      "chapter_title": "Discovering Inheritance Techniques",
+      "title": "Inheritance for Polymorphism · 纯虚函数、抽象基类与运行期多态接口",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "inheritance-for-polymorphism",
+        "pure-virtual-functions",
+        "abstract-base-class",
+        "runtime-polymorphism"
+      ],
+      "guidelines": [
+        "virtual-destructor-for-polymorphic-base",
+        "pass-polymorphic-types-by-ref-or-ptr",
+        "explicit-owner-borrow-lifetime"
+      ],
+      "lab": "examples/day-094/main.cpp",
+      "previous": 93,
+      "next": 95
+    },
+    {
+      "path": "daily/day-095-multiple-inheritance.md",
+      "week": 14,
+      "part": "III",
+      "chapter": 10,
+      "chapter_title": "Discovering Inheritance Techniques",
+      "title": "Multiple Inheritance · 多重继承、接口 Mixin 与菱形虚继承边界",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "multiple-inheritance",
+        "interface-segregation",
+        "diamond-problem",
+        "virtual-inheritance"
+      ],
+      "guidelines": [
+        "prefer-orthogonal-pure-virtual-interfaces",
+        "avoid-stateful-diamond-inheritance",
+        "never-reinterpret-cast-multiple-inheritance"
+      ],
+      "lab": "examples/day-095/main.cpp",
+      "previous": 94,
+      "next": 96
+    },
+    {
+      "path": "daily/day-096-obscure-inheritance-issues.md",
+      "week": 14,
+      "part": "III",
+      "chapter": 10,
+      "chapter_title": "Discovering Inheritance Techniques",
+      "title": "Interesting and Obscure Inheritance Issues · 隐藏、默认参数静态绑定与协变返回",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "name-hiding",
+        "using-base-overloads",
+        "default-argument-static-binding",
+        "covariant-return-types",
+        "nvi-private-virtual"
+      ],
+      "guidelines": [
+        "never-change-inherited-default-args",
+        "use-nvi-for-fixed-invariants",
+        "explicit-using-for-overloads"
+      ],
+      "lab": "examples/day-096/main.cpp",
+      "previous": 95,
+      "next": 97
+    },
+    {
+      "path": "daily/day-097-casts-in-inheritance-rtti.md",
+      "week": 14,
+      "part": "III",
+      "chapter": 10,
+      "chapter_title": "Discovering Inheritance Techniques",
+      "title": "Casts in Inheritance Hierarchies · static_cast、dynamic_cast 与零 RTTI 替代",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "inheritance-casts",
+        "static-cast",
+        "dynamic-cast",
+        "rtti",
+        "no-rtti-embedded-tag"
+      ],
+      "guidelines": [
+        "prefer-virtual-dispatch-over-downcast",
+        "check-dynamic-cast-pointer-for-null",
+        "no-c-style-cast-in-hierarchies"
+      ],
+      "lab": "examples/day-097/main.cpp",
+      "previous": 96,
+      "next": 98
+    },
+    {
+      "path": "daily/day-098-week14-chapter10-review.md",
+      "week": 14,
+      "part": "III",
+      "chapter": 10,
+      "chapter_title": "Discovering Inheritance Techniques",
+      "title": "Week 14 & Chapter 10 Review · 继承技术收束与多态边界工程评审",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "week-review",
+        "chapter-10-review",
+        "inheritance-decision-tree",
+        "composition-over-inheritance"
+      ],
+      "guidelines": [
+        "explicit-owner-borrow-teardown",
+        "virtual-destructor-for-polymorphic-base",
+        "prefer-composition-for-code-reuse"
+      ],
+      "lab": "examples/day-098/main.cpp",
+      "previous": 97,
+      "next": 99
+    },
+    {
+      "path": "daily/day-099-modules-and-header-units.md",
+      "week": 15,
+      "part": "III",
+      "chapter": 11,
+      "chapter_title": "Modules, Header Files, and Miscellaneous Topics",
+      "title": "C++20 Modules & Header Units · 模块接口隔离与平滑过渡",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "modules",
+        "header-units",
+        "visibility-vs-reachability",
+        "module-partitions"
+      ],
+      "guidelines": [
+        "export-minimal-contract",
+        "avoid-macro-leakage"
+      ],
+      "lab": "examples/day-099/main.cpp",
+      "previous": 98,
+      "next": 100
+    },
+    {
+      "path": "daily/day-100-linkage-odr-forward-declarations.md",
+      "week": 15,
+      "part": "III",
+      "chapter": 11,
+      "chapter_title": "Modules, Header Files, and Miscellaneous Topics",
+      "title": "Linkage, ODR & Forward Declarations · 链接属性与打破循环依赖",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "linkage",
+        "odr",
+        "anonymous-namespace",
+        "forward-declarations"
+      ],
+      "guidelines": [
+        "anonymous-namespace-for-tu-helpers",
+        "inline-constexpr-in-headers",
+        "forward-declare-pointers-and-refs"
+      ],
+      "lab": "examples/day-100/main.cpp",
+      "previous": 99,
+      "next": 101
+    },
+    {
+      "path": "daily/day-101-preprocessor-and-feature-testing.md",
+      "week": 15,
+      "part": "III",
+      "chapter": 11,
+      "chapter_title": "Modules, Header Files, and Miscellaneous Topics",
+      "title": "Preprocessor Macros & Feature Testing · 告别危险宏，拥抱现代探测",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "preprocessor-macros",
+        "has-include",
+        "feature-test-macros"
+      ],
+      "guidelines": [
+        "no-object-or-function-like-macros",
+        "centralize-platform-ifdefs"
+      ],
+      "lab": "examples/day-101/main.cpp",
+      "previous": 100,
+      "next": 102
+    },
+    {
+      "path": "daily/day-102-static-initialization-order.md",
+      "week": 15,
+      "part": "III",
+      "chapter": 11,
+      "chapter_title": "Modules, Header Files, and Miscellaneous Topics",
+      "title": "Static Initialization Order · 初始化顺序灾难、constinit 与按需构造",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "static-initialization-order-fiasco",
+        "constinit",
+        "construct-on-first-use"
+      ],
+      "guidelines": [
+        "avoid-cross-tu-dynamic-globals",
+        "prefer-constinit-for-mutable-statics"
+      ],
+      "lab": "examples/day-102/main.cpp",
+      "previous": 101,
+      "next": 103
+    },
+    {
+      "path": "daily/day-103-variadic-args-chapter11-review.md",
+      "week": 15,
+      "part": "III",
+      "chapter": 11,
+      "chapter_title": "Modules, Header Files, and Miscellaneous Topics",
+      "title": "Replacing C Variadic Arguments & Chapter 11 Review · 类型安全变参与章末评审",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "variadic-arguments",
+        "initializer-list",
+        "variadic-templates",
+        "chapter-11-review"
+      ],
+      "guidelines": [
+        "no-cstdarg-in-new-code",
+        "prefer-variadic-templates-or-initializer-list"
+      ],
+      "lab": "examples/day-103/main.cpp",
+      "previous": 102,
+      "next": 104
+    },
+    {
+      "path": "daily/day-104-class-templates-selective-instantiation.md",
+      "week": 16,
+      "part": "III",
+      "chapter": 12,
+      "chapter_title": "Writing Generic Code with Templates",
+      "title": "Class Templates & Selective Instantiation · 模板定义可见性与按需实例化",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "class-templates",
+        "selective-instantiation",
+        "explicit-instantiation"
+      ],
+      "guidelines": [
+        "keep-template-definitions-visible",
+        "test-all-template-members"
+      ],
+      "lab": "examples/day-104/main.cpp",
+      "previous": 103,
+      "next": 105
+    },
+    {
+      "path": "daily/day-105-nttp-and-ctad.md",
+      "week": 16,
+      "part": "III",
+      "chapter": 12,
+      "chapter_title": "Writing Generic Code with Templates",
+      "title": "NTTP & CTAD · 非类型模板参数与类模板实参推导",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "nttp",
+        "ctad",
+        "deduction-guides",
+        "fixed-capacity-containers"
+      ],
+      "guidelines": [
+        "erase-size-with-span-at-api-boundary",
+        "add-deduction-guide-for-c-strings"
+      ],
+      "lab": "examples/day-105/main.cpp",
+      "previous": 104,
+      "next": 106
+    },
+    {
+      "path": "daily/day-106-specialization-vs-inheritance.md",
+      "week": 16,
+      "part": "III",
+      "chapter": 12,
+      "chapter_title": "Writing Generic Code with Templates",
+      "title": "Template Specialization vs Inheritance · 特化、偏特化与继承取舍",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "template-specialization",
+        "partial-specialization",
+        "alias-templates",
+        "template-inheritance"
+      ],
+      "guidelines": [
+        "extend-via-inheritance-not-specialization",
+        "prefer-overloads-over-function-specialization"
+      ],
+      "lab": "examples/day-106/main.cpp",
+      "previous": 105,
+      "next": 107
+    },
+    {
+      "path": "daily/day-107-function-templates-decltype-auto.md",
+      "week": 16,
+      "part": "III",
+      "chapter": 12,
+      "chapter_title": "Writing Generic Code with Templates",
+      "title": "Function Templates, decltype(auto) & Abbreviated Syntax · 推导与重载",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "function-templates",
+        "decltype-auto",
+        "abbreviated-function-templates",
+        "overload-resolution"
+      ],
+      "guidelines": [
+        "use-decltype-auto-for-forwarding-refs",
+        "avoid-dangling-parenthesized-local-return"
+      ],
+      "lab": "examples/day-107/main.cpp",
+      "previous": 106,
+      "next": 108
+    },
+    {
+      "path": "daily/day-108-concepts-chapter12-review.md",
+      "week": 16,
+      "part": "III",
+      "chapter": 12,
+      "chapter_title": "Writing Generic Code with Templates",
+      "title": "C++20 Concepts, Subsumption & Chapter 12 Review · 概念契约与章末评审",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "concepts",
+        "requires-expressions",
+        "constraint-subsumption",
+        "chapter-12-review"
+      ],
+      "guidelines": [
+        "prefer-concepts-over-sfinae",
+        "compose-named-concepts-for-subsumption"
+      ],
+      "lab": "examples/day-108/main.cpp",
+      "previous": 107,
+      "next": 109
+    },
+    {
+      "path": "daily/day-109-stream-states-and-recovery.md",
+      "week": 17,
+      "part": "III",
+      "chapter": 13,
+      "chapter_title": "Demystifying C++ I/O",
+      "title": "Stream States & Recovery · 流状态机与输入错误恢复",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "iostream-states",
+        "failbit-recovery",
+        "getline-ws"
+      ],
+      "guidelines": [
+        "check-stream-state-after-input",
+        "clear-and-ignore-on-failure"
+      ],
+      "lab": "examples/day-109/main.cpp",
+      "previous": 108,
+      "next": 110
+    },
+    {
+      "path": "daily/day-110-buffering-endl-and-tie.md",
+      "week": 17,
+      "part": "III",
+      "chapter": 13,
+      "chapter_title": "Demystifying C++ I/O",
+      "title": "Buffering, std::endl & tie() · 缓冲刷新代价与流绑定",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "stream-buffering",
+        "endl-vs-newline",
+        "stream-tie"
+      ],
+      "guidelines": [
+        "prefer-newline-over-endl",
+        "explicit-flush-at-checkpoints"
+      ],
+      "lab": "examples/day-110/main.cpp",
+      "previous": 109,
+      "next": 111
+    },
+    {
+      "path": "daily/day-111-spanstream-and-charconv.md",
+      "week": 17,
+      "part": "III",
+      "chapter": 13,
+      "chapter_title": "Demystifying C++ I/O",
+      "title": "stringstream vs C++23 spanstream · 内存流与零堆分配解析",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "spanstream",
+        "charconv",
+        "zero-allocation-parsing"
+      ],
+      "guidelines": [
+        "avoid-stringstream-in-hot-paths",
+        "check-to-chars-errc"
+      ],
+      "lab": "examples/day-111/main.cpp",
+      "previous": 110,
+      "next": 112
+    },
+    {
+      "path": "daily/day-112-binary-and-bidirectional-streams.md",
+      "week": 17,
+      "part": "III",
+      "chapter": 13,
+      "chapter_title": "Demystifying C++ I/O",
+      "title": "File Streams: Binary Mode & Bidirectional Sync · 二进制模式与双向流同步",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "binary-streams",
+        "bidirectional-fstream",
+        "seek-sync"
+      ],
+      "guidelines": [
+        "use-ios-binary-for-byte-offsets",
+        "sync-seek-on-read-write-switch"
+      ],
+      "lab": "examples/day-112/main.cpp",
+      "previous": 111,
+      "next": 113
+    },
+    {
+      "path": "daily/day-113-filesystem-chapter13-review.md",
+      "week": 17,
+      "part": "III",
+      "chapter": 13,
+      "chapter_title": "Demystifying C++ I/O",
+      "title": "C++17 filesystem & Chapter 13 Review · 跨平台文件系统与章末评审",
+      "duration": 60,
+      "status": "published",
+      "topics": [
+        "filesystem",
+        "error-code-overloads",
+        "chapter-13-review"
+      ],
+      "guidelines": [
+        "use-filesystem-path-join",
+        "prefer-error-code-for-expected-failures"
+      ],
+      "lab": "examples/day-113/main.cpp",
+      "previous": 112,
+      "next": -1
     }
   ]
 }

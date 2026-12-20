@@ -1,49 +1,8 @@
 # Day 64 · Object Lifetime / Placement Construction：固定存储不等于对象一直存在
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：内存管理必须区分 **storage duration** 与 **object lifetime**。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `nullptr` | **C++11** | 空指针字面量；不要与整数 0 的类型混为一谈。 |
-| `noexcept` | **C++11** | 从 C++17 起异常说明成为函数类型的一部分。 |
-| `alignas` / `alignof` | **C++11** | 对齐要求与查询。 |
-| `std::array` | **C++11** | 固定大小容器。 |
-| 移动语义 / `std::move` / `std::forward` | **C++11** | `std::move` 本身执行类型转换，不直接搬运资源。 |
-| `std::byte` | **C++17** | 字节枚举类型，不是整数算术类型。 |
-| `std::destroy_at` | **C++17** | 从 C++20 起可用于常量求值，并支持数组。 |
-| `std::construct_at` | **C++20** | 不能与 C++98 已有的 placement new 混为同一引入版本。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-> **主教材主线**：Chapter 7 · Memory Management。承接 Day 63 的 bounded allocation，今天继续讨论动态内存管理中“storage 与 object lifetime 分离”的关键机制，并把它映射到 Embedded 固定容量对象复用。Object Pool 仅作为工程辅线，不改变教材顺序。
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-先区分有地址和有对象。对齐与空间大小只是前提，构造成功后对象才存在；归还和再次构造之间，旧借用不应继续使用。
-
-**前置检查：** 先能解释 [Day 5](day-005-pointers-nullptr-bounds.md)、[Day 28](day-028-class-invariants-minimal-interface.md)、[Day 56](day-056-memory-management-ownership-raii.md)、[Day 57](day-057-smart-pointers-ownership-transfer.md)、[Day 63](day-063-pmr-bounded-allocation-resource-policy.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 7 中内存分配、对象构造/销毁、placement construction 与资源复用相关内容。阅读时区分四件事：storage 是否存在、对象 lifetime 是否已开始、谁负责 destroy、borrow 是否跨越了 destroy/reconstruct 边界。
-
-建议把 `std::construct_at` / `std::destroy_at` 视为现代 C++ 对显式对象生命周期操作的清晰入口；不要把 raw storage 当作已经构造好的 `T`。
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. PMR container 是否拥有它引用的 `memory_resource`？resource 应满足什么 lifetime 关系？
-2. 为什么 `reserve(32)` 仍不足以完整表达实时路径的容量 contract？
-3. 固定 firmware 只有一种容量策略时，为什么 `std::array` / static-capacity 方案可能优于 runtime Strategy？
-
-## ③ 核心概念与场景对照（25 分钟，含进阶选读）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -58,7 +17,7 @@
 4. destroy_at 结束生命周期。
 5. 槽位才允许复用。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 内存管理必须区分 **storage duration** 与 **object lifetime**。一块对齐的字节存储可以长期存在，但其中的 `T` 只有在 construction 完成后才存在；`destroy_at()` 后，即使地址未改变，旧对象的 lifetime 已结束。
 
@@ -100,7 +59,7 @@ Modem AT transaction manager 最大同时 4 个 transaction。初始化时预留
 
 审计点：pool exhaustion 返回明确错误；ISR 不做复杂 construction/destruction；callback 不保存裸 `T*` 穿越 slot reuse；多 task 访问需要明确锁/无锁协议及 WCET；若地址会复用，外部 handle 可加入 generation 防止 ABA/stale handle；shutdown 必须先停止 producer，再等待 in-flight transaction，最后销毁 pool。
 
-## ④ C 写法 vs Modern C++（7 分钟）
+## C vs Modern C++
 
 C/旧式代码常见 `uint8_t storage[N]` + 强制转换 + 手工 init/deinit；容易漏掉 alignment、构造/析构与重复释放状态。
 
@@ -108,7 +67,20 @@ Modern C++ 可以使用 `alignas(T)` 的 storage，并用 `std::construct_at` / 
 
 但如果类型简单、数量固定且一直存活，直接 `std::array<T, N>` 更简单。不要因为学了 placement construction 就把所有对象改成 pool。
 
-## ⑤ 今日编码规范（6 分钟）
+```cpp
+alignas(T) std::byte slot[sizeof(T)];
+T* obj = std::construct_at(reinterpret_cast<T*>(slot), args...);
+// ... 使用 obj ...
+std::destroy_at(obj); // 显式结束生命周期
+```
+
+## 常见坑
+
+1. **地址相同就认为对象没变**：destroy/reconstruct 已改变 object lifetime；旧 borrow 不能凭地址相同继续成立。
+2. **Pool 自动等于实时安全**：仍需证明 Acquire/Release、锁、扫描 slot、析构和 failure path 的 WCET 上界。
+3. **Pattern 过度设计**：固定数量、系统全生命周期对象用 Pool 反而增加状态和 stale-handle 风险。
+
+## Embedded 边界与规范
 
 ### MUST：storage lifetime 与 object lifetime 必须显式区分
 
@@ -126,7 +98,7 @@ Modern C++ 可以使用 `alignas(T)` 的 storage，并用 `std::construct_at` / 
 
 Pool 只有在 bounded reuse 是真实需求时才引入；不要为“减少 new”而制造复杂 acquire/release 状态机。
 
-## ⑥ 可编译 Lab / 练习（7 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -172,18 +144,12 @@ Starter 可正常运行，并刻意保留 `borrowed` 指针。它没有在旧对
 4. 增加 acquire → release → reuse → stale-handle 测试；
 5. 说明单线程固定对象若直接 `std::array<Command, N>` 就足够时，为什么不应引入 Pool。
 
-## ⑦ 3 个常见坑（3 分钟）
-
-1. **地址相同就认为对象没变**：destroy/reconstruct 已改变 object lifetime；旧 borrow 不能凭地址相同继续成立。
-2. **Pool 自动等于实时安全**：仍需证明 Acquire/Release、锁、扫描 slot、析构和 failure path 的 WCET 上界。
-3. **Pattern 过度设计**：固定数量、系统全生命周期对象用 Pool 反而增加状态和 stale-handle 风险。
-
-## ⑧ 检查题（2 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 同一地址再次装入同类型对象，就能无条件继续使用旧借用吗？
 
 <details>

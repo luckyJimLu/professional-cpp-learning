@@ -1,45 +1,8 @@
 # Day 62 · Smart Pointer Aliasing / Cast / Ownership API：不要让 Pointer 技巧掩盖边界
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：Aliasing constructor 的关键语义：。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `auto` 类型推导 | **C++11** | C++14 才支持普通函数返回类型推导；C++20 才支持 `auto` 形参的简写函数模板。 |
-| `override` / `final` | **C++11** | 用于虚函数覆盖检查、限制覆盖或继承。 |
-| 标准智能指针与 `std::make_shared` | **C++11** | `unique_ptr`、`shared_ptr`、`weak_ptr`、`enable_shared_from_this`；不要据此把所有相关辅助函数都标为 C++11。 |
-| `enable_shared_from_this::weak_from_this` | **C++17** | `shared_from_this()` 从 C++11 起已有。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-> **主教材主线**：Chapter 7 · Memory Management。承接 Day 61 的 callback lifetime，今天继续 smart pointer 高级 API：aliasing constructor、pointer cast 与 ownership API 审计。重点不是记 API，而是判断这些机制是否正在掩盖错误的稳定边界。
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-把“保存的地址”与“负责保持谁存活”画成两条线。alias 可以指向成员，却仍共享完整 owner 的生命周期，不是成员被单独复制了。
-
-**前置检查：** 先能解释 [Day 4](day-004-references-parameter-passing.md)、[Day 33](day-033-polymorphism-virtual-interfaces.md)、[Day 60](day-060-shared-ptr-weak-ptr-lifetime.md)、[Day 61](day-061-enable-shared-from-this-callback-lifetime.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 7 smart pointer 高级用法，重点阅读 `shared_ptr` 的 aliasing constructor，以及 `static_pointer_cast`、`dynamic_pointer_cast`、`const_pointer_cast`、`reinterpret_pointer_cast` 等 shared pointer cast API。
-
-阅读时区分两件事：**stored pointer 指向谁**，以及 **control block 拥有谁**。Aliasing `shared_ptr` 可以指向 owner 对象的 subobject，但仍通过同一 control block 延长完整 owner lifetime。
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. `weak_from_this()` 为什么适合“对象活着才处理”的异步 callback？
-2. 为什么 weak capture 仍不能替代 unsubscribe / cancel / join？
-3. 从裸 `this` 构造 `shared_ptr<T>(this)` 为什么可能产生第二 control block？
-
-## ③ 核心概念与场景对照（25 分钟，含进阶选读）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -54,7 +17,7 @@
 4. 释放原 owner 变量。
 5. alias 仍保持整体所有权。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 Aliasing constructor 的关键语义：
 
@@ -98,7 +61,7 @@ Cancel()
 
 Aliasing `shared_ptr` 也要谨慎用于 DMA descriptor/sub-buffer：alias 虽只指向 descriptor/member，却会延长整个 owning arena/session 的 lifetime。若 arena teardown 受 RTOS task、DMA completion 或 IRQ 约束，这种隐藏延长必须在设计图中显式说明。
 
-## ④ C 写法 vs Modern C++（7 分钟）
+## C vs Modern C++
 
 传统 C 常通过 `void*` + tag 恢复具体对象：
 
@@ -122,7 +85,13 @@ struct Driver {
 
 但如果业务层随后不断 `dynamic_pointer_cast<UartDriver>`，类型安全只是改善了 cast 本身，并没有改善边界。更好的问题是：`ResetFifo()` 是否属于稳定 Driver contract？是否应由更小的 capability interface、Adapter 或 transport-specific layer 承担？
 
-## ⑤ 今日编码规范（6 分钟）
+## 常见坑
+
+1. **alias pointer == owner 的误解**：alias 的 stored pointer 与 control-block owner 可以不同，容易隐藏完整对象 lifetime extension。
+2. **用 cast 修接口**：重复 downcast 通常意味着稳定边界错误，而不是缺少一个更方便的 cast helper。
+3. **把 polymorphism 与 shared ownership 绑定**：virtual interface 不要求 `shared_ptr`；ownership 应独立设计。
+
+## Embedded 边界与规范
 
 ### MUST：API 必须表达 ownership，而不是只表达 pointer shape
 
@@ -140,7 +109,7 @@ struct Driver {
 
 必须说明 alias 为什么需要延长完整 owner lifetime，以及 teardown 是否因此改变。
 
-## ⑥ 可编译 Lab / 练习（7 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -187,18 +156,12 @@ Starter 可正常运行，但 `ServiceDriver()` 先接受 `shared_ptr<Driver>`�
 4. 若 firmware 只有 UART 单实现，比较 template/concept/static composition 是否比 runtime polymorphism 更合理；
 5. 保持程序独立可编译运行并让输出可观察。
 
-## ⑦ 3 个常见坑（3 分钟）
-
-1. **alias pointer == owner 的误解**：alias 的 stored pointer 与 control-block owner 可以不同，容易隐藏完整对象 lifetime extension。
-2. **用 cast 修接口**：重复 downcast 通常意味着稳定边界错误，而不是缺少一个更方便的 cast helper。
-3. **把 polymorphism 与 shared ownership 绑定**：virtual interface 不要求 `shared_ptr`；ownership 应独立设计。
-
-## ⑧ 检查题（2 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 对 `get()` 结果重新构造 shared_ptr 能共享原控制块吗？
 
 <details>

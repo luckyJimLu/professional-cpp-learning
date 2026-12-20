@@ -1,6 +1,10 @@
 #include <cstddef>
 #include <iostream>
 
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Woverloaded-virtual"
+#endif
 class Transport {
  public:
   virtual ~Transport() = default;
@@ -12,11 +16,15 @@ class Transport {
 
 class UsbTransport final : public Transport {
  public:
-  // Intentional bug: missing const means this does not override the base method.
+  // Intentional starter bug: missing const hides Transport::MaxPayloadBytes() instead of overriding it.
+  // Remove the diagnostic guard and add `const override` to complete the exercise.
   [[nodiscard]] std::size_t MaxPayloadBytes() noexcept {
     return 512U;
   }
 };
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 int main() {
   UsbTransport usb;

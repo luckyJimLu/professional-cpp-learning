@@ -1,64 +1,8 @@
 # Day 39 · 多重继承与多重契约
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：这段设计只有在下面两句话都成立时才合理：。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `constexpr` | **C++11** | C++14 放宽函数体限制；C++20 继续扩展可用于常量求值的操作。声明不保证每次调用都在编译期执行。 |
-| `enum class` | **C++11** | 有作用域枚举。 |
-| `override` / `final` | **C++11** | 用于虚函数覆盖检查、限制覆盖或继承。 |
-| `[[nodiscard]]` | **C++17** | 带说明字符串的形式从 C++20 起可用。 |
-| `<cstdint>` 固定宽度整数 | **C++11** | 精确宽度类型仅在实现提供对应整数类型时存在。 |
-| `std::array` | **C++11** | 固定大小容器。 |
-| `std::chrono` | **C++11** | 如 duration、time_point、steady_clock；不是所有 chrono 后增 API 都属于 C++11。 |
-| chrono 时长字面量 | **C++14** | 如 `100ms`；需要相应头文件与 `std::chrono_literals`。 |
-| `std::span` | **C++20** | 连续序列的非拥有视图；不自动延长底层对象生命周期。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-先从两个小的纯接口理解多继承，不从复杂的共享实现开始。每个接口表达一项能力，对象状态和生命周期仍要明确。
-
-**前置检查：** 先能解释 [Day 32](day-032-inheritance-is-a-hierarchies-mixins.md)、[Day 33](day-033-polymorphism-virtual-interfaces.md)、[Day 38](day-038-hierarchies.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 5 · **Designing with Classes**，沿类层级设计进入 **Multiple Inheritance**。
-
-今天不把多继承当作语法技巧，而是回答工程问题：
-
-> 当一个具体类型同时满足两个独立契约时，是否可以公开继承两个小接口？何时又应该改用组合？
-
-建议阅读时重点关注：
-
-- 一个类从多个 base class 继承时表达了什么关系；
-- 多个 base 带来的名字冲突、二义性与维护成本；
-- interface-like base 与带状态/实现的 base 风险不同；
-- hierarchy 是否仍然表达真实 is-a；
-- 如果目的只是实现复用，composition 往往更清晰。
-
-嵌入式映射：一个 modem endpoint 可以同时是 `ITransport` 和 `IHealthSource`，但它不应该为了复用 UART buffer、logger、retry helper 而继承一串带状态实现类。
-
----
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. 一个中间基类值得保留，至少应该提供什么？
-2. 为什么 hierarchy 应尽量保持浅？
-3. logging、retry、metrics 为什么通常更适合 composition，而不是继续扩展继承树？
-
----
-
-## ③ 核心概念（12 分钟）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -72,7 +16,7 @@
 3. 调用 SendAt 与 IsHealthy。
 4. 分别观察结果。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 ### 1. 多继承首先是“多个 is-a”声明
 
@@ -200,9 +144,7 @@ private:
 
 继承表达 type relationship；成员表达 dependency / lifetime relationship。
 
----
-
-## ④ C 写法 vs Modern C++（8 分钟）
+## C vs Modern C++
 
 ### C：多个 capability table
 
@@ -247,9 +189,18 @@ bool IsHealthy(const IHealthSource& source);
 
 这比把所有能力塞进一个 `IDevice` 更符合小接口原则。
 
----
+## 常见坑
 
-## ⑤ 今日编码规范（8 分钟）
+1. **把“能继承”当成“应该继承”**  
+   多继承必须对应多个真实 is-a contract，而不是多个可复用实现。
+
+2. **多个 base 各自携带状态和生命周期**  
+   初始化、析构、资源归属和名字查找都会变复杂。
+
+3. **用一个巨大 `IDevice` 逃避多接口设计**  
+   大接口同样会制造耦合；客户端应依赖自己真正需要的 capability。
+
+## Embedded 边界与规范
 
 ### SHOULD：多继承只用于清晰、独立的小 contract
 
@@ -300,9 +251,7 @@ private:
 
 如果多个 base 都有数据成员、初始化约束或资源生命周期，Code Review 默认要求解释为什么 composition 不够。
 
----
-
-## ⑥ 可编译实验 / 练习（15 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -379,27 +328,12 @@ class Modem : public DriverBase, public LoggerBase, public HealthBase {};
 4. 错误计数由真正拥有该状态的对象管理；
 5. 不在实时发送路径新增动态分配。
 
----
-
-## ⑦ 3 个常见坑（3 分钟）
-
-1. **把“能继承”当成“应该继承”**  
-   多继承必须对应多个真实 is-a contract，而不是多个可复用实现。
-
-2. **多个 base 各自携带状态和生命周期**  
-   初始化、析构、资源归属和名字查找都会变复杂。
-
-3. **用一个巨大 `IDevice` 逃避多接口设计**  
-   大接口同样会制造耦合；客户端应依赖自己真正需要的 capability。
-
----
-
-## ⑧ 检查题（4 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 用作用域限定解决同名函数就解决所有多继承问题了吗？
 
 <details>
@@ -444,9 +378,3 @@ class Modem : public DriverBase, public LoggerBase, public HealthBase {};
 - [ ] 状态型 base 是否能改成 composition
 - [ ] 实时路径没有新增无界动态分配
 - [ ] 阻塞 API 仍有显式 timeout
-
----
-
-## 下一步
-
-Day 40 继续 Chapter 5 的 **Mixin Classes**：把可组合行为与传统运行时多态区分开，并评估 mixin 在嵌入式 C++ 中的收益与约束。

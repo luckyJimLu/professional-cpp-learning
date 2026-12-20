@@ -1,67 +1,8 @@
 # Day 35 · 对象切片、动态类型与生命周期边界
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：调用 virtual function 时，运行时会根据 dynamic type 选择派生实现。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `constexpr` | **C++11** | C++14 放宽函数体限制；C++20 继续扩展可用于常量求值的操作。声明不保证每次调用都在编译期执行。 |
-| `nullptr` | **C++11** | 空指针字面量；不要与整数 0 的类型混为一谈。 |
-| `enum class` | **C++11** | 有作用域枚举。 |
-| `override` / `final` | **C++11** | 用于虚函数覆盖检查、限制覆盖或继承。 |
-| `[[nodiscard]]` | **C++17** | 带说明字符串的形式从 C++20 起可用。 |
-| `<cstdint>` 固定宽度整数 | **C++11** | 精确宽度类型仅在实现提供对应整数类型时存在。 |
-| `std::array` | **C++11** | 固定大小容器。 |
-| 标准智能指针与 `std::make_shared` | **C++11** | `unique_ptr`、`shared_ptr`、`weak_ptr`、`enable_shared_from_this`；不要据此把所有相关辅助函数都标为 C++11。 |
-| `std::chrono` | **C++11** | 如 duration、time_point、steady_clock；不是所有 chrono 后增 API 都属于 C++11。 |
-| chrono 时长字面量 | **C++14** | 如 `100ms`；需要相应头文件与 `std::chrono_literals`。 |
-| `std::span` | **C++20** | 连续序列的非拥有视图；不自动延长底层对象生命周期。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-用两个框表示基类部分和派生部分。基类引用仍指向完整对象；复制为基类值时新对象只保留基类部分，甚至接口抽象类根本不能这样构造。
-
-**前置检查：** 先能解释 [Day 4](day-004-references-parameter-passing.md)、[Day 31](day-031-ownership-lifetime-resource-boundaries.md)、[Day 33](day-033-polymorphism-virtual-interfaces.md)、[Day 34](day-034-override-final-safe-polymorphic-destruction.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 5 · **Designing with Classes**。
-
-Day 33 学了运行时多态，Day 34 学了 `override / final` 与安全析构。今天进一步解决一个常见但隐蔽的问题：
-
-> 为什么将派生类对象按值传递给基类参数会丢失动态类型信息，以及为何多态对象通常应通过引用或指针操作，而非按值复制。
-
-重点理解：
-
-- static type 与 dynamic type；
-- base reference / base pointer；
-- object slicing；
-- polymorphic lifetime；
-- owning handle 与 non-owning borrow；
-- 为什么容器里直接保存 base object 往往会破坏多态语义。
-
----
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. 为什么所有真正的 virtual override 都应该显式写 `override`？
-2. 为什么多态基类通常需要 virtual destructor？
-3. `final` 更适合稳定抽象接口，还是具体叶子实现？为什么？
-
-建议先口头回答，再继续。
-
----
-
-## ③ 核心概念（12 分钟）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -75,7 +16,7 @@ Day 33 学了运行时多态，Day 34 学了 `override / final` 与安全析构�
 3. 核对覆写被调用。
 4. 比较按值传递会失去哪些信息。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 ### 1. Static type 与 dynamic type
 
@@ -192,9 +133,7 @@ std::shared_ptr<ITransport>
 
 这四个问题必须分开回答。
 
----
-
-## ④ C 写法 vs Modern C++（8 分钟）
+## C vs Modern C++
 
 ### C：void* + 函数表
 
@@ -244,9 +183,18 @@ Status SendCommand(ITransport transport);
 
 如果一个类型的核心意义来自 virtual dispatch，就应该高度警惕按值复制。
 
----
+## 常见坑
 
-## ⑤ 今日编码规范（8 分钟）
+1. **把多态基类按值传参**  
+   代码能编译，但 derived portion 被 slicing。
+
+2. **为了避免 slicing，所有东西改成 shared_ptr**  
+   解决了一个问题，却引入共享生命周期、引用计数和更复杂的 ownership。
+
+3. **base reference 活得比 derived object 更久**  
+   reference 本身不拥有对象，依然可能 dangling。
+
+## Embedded 边界与规范
 
 ### MUST：多态对象不得无意按值复制
 
@@ -310,9 +258,7 @@ std::shared_ptr<ITransport>
 
 多态只应该围绕真正稳定的 contract。
 
----
-
-## ⑥ 可编译实验 / 练习（15 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -403,27 +349,12 @@ g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic   examples/day-035/main.cpp
 ./day035
 ```
 
----
-
-## ⑦ 3 个常见坑（3 分钟）
-
-1. **把多态基类按值传参**  
-   代码能编译，但 derived portion 被 slicing。
-
-2. **为了避免 slicing，所有东西改成 shared_ptr**  
-   解决了一个问题，却引入共享生命周期、引用计数和更复杂的 ownership。
-
-3. **base reference 活得比 derived object 更久**  
-   reference 本身不拥有对象，依然可能 dangling。
-
----
-
-## ⑧ 检查题（4 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 把对象换成指针传递就解决所有生命周期问题了吗？
 
 <details>
@@ -481,29 +412,3 @@ std::unique_ptr<ITransport> transport_c_;
 - [ ] 生命周期是否可能出现 dangling？
 - [ ] 实时路径是否意外引入 heap allocation？
 - [ ] buffer / timeout / error model 是否强类型化？
-
----
-
-## 本周复盘触发
-
-Day 35 是第 5 周阶段节点，因此同步生成：
-
-```text
-weekly/week-05-review.md
-```
-
-本周重点串联 Day 29–35：
-
-- constructor / valid state；
-- composition；
-- ownership / lifetime；
-- inheritance；
-- polymorphism；
-- override / final；
-- object slicing / dynamic type。
-
----
-
-## 下一步
-
-Day 36 继续 Chapter 5，聚焦 **虚函数调用边界、运行时多态成本、devirtualization 与嵌入式性能取舍**。

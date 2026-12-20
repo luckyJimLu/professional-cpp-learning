@@ -8,11 +8,11 @@
 
 ## 当前进度
 
-- **已发布：Day 1–93**
-- **当前课程：Day 93 · Inheritance for Reuse：继承复用、父类生命周期与安全的扩展边界（已发布）**
-- **下一课：Day 94 · Chapter 10 · Inheritance for Polymorphism（p.380，按原书顺序继续）**
-- **主教材当前：Chapter 10 · Discovering Inheritance Techniques（p.357–419；Day 93 完成 Inheritance for Reuse，pp.370–379；下一节 Inheritance for Polymorphism，p.380）**
-- 当前主线：**Chapter 10 · Discovering Inheritance Techniques（Day 88–93 已推进至 virtual / override、vtable、虚析构、final、继承复用与父类生命周期）**
+- **已发布：Day 1–113**
+- **当前课程：Day 113 · C++17 filesystem & Chapter 13 Review：跨平台文件系统与章末评审（已发布）**
+- **下一课：Day 114 · Chapter 14 · Handling Errors**
+- **主教材当前：Chapter 13 · Demystifying C++ I/O 已全部收束（Day 109–113）**
+- 当前主线：**Chapter 13 已完成（流状态机恢复、缓冲刷新/`tie()`、C++23 `<spanstream>`/`<charconv>`、二进制与双向流同步、`<filesystem>` 与章末评审）**
 - 更新方式：**GitHub Markdown only**
 - Gmail 邮件投递：**已停止**
 
@@ -33,6 +33,26 @@
 
 ## 最近课程
 
+- [Day 113 · C++17 filesystem & Chapter 13 Review：跨平台文件系统与章末评审](daily/day-113-filesystem-chapter13-review.md)
+- [Day 112 · File Streams: Binary Mode & Bidirectional Sync：二进制模式与双向流同步](daily/day-112-binary-and-bidirectional-streams.md)
+- [Day 111 · stringstream vs C++23 spanstream：内存流与零堆分配解析](daily/day-111-spanstream-and-charconv.md)
+- [Day 110 · Buffering, std::endl & tie()：缓冲刷新代价与流绑定](daily/day-110-buffering-endl-and-tie.md)
+- [Day 109 · Stream States & Recovery：流状态机与输入错误恢复](daily/day-109-stream-states-and-recovery.md)
+- [Day 108 · C++20 Concepts, Subsumption & Chapter 12 Review：概念契约与章末评审](daily/day-108-concepts-chapter12-review.md)
+- [Day 107 · Function Templates, decltype(auto) & Abbreviated Syntax：推导与重载](daily/day-107-function-templates-decltype-auto.md)
+- [Day 106 · Template Specialization vs Inheritance：特化、偏特化与继承取舍](daily/day-106-specialization-vs-inheritance.md)
+- [Day 105 · NTTP & CTAD：非类型模板参数与类模板实参推导](daily/day-105-nttp-and-ctad.md)
+- [Day 104 · Class Templates & Selective Instantiation：模板定义可见性与按需实例化](daily/day-104-class-templates-selective-instantiation.md)
+- [Day 103 · Replacing C Variadic Arguments & Chapter 11 Review：类型安全变参与章末评审](daily/day-103-variadic-args-chapter11-review.md)
+- [Day 102 · Static Initialization Order：初始化顺序灾难、constinit 与按需构造](daily/day-102-static-initialization-order.md)
+- [Day 101 · Preprocessor Macros & Feature Testing：告别危险宏，拥抱现代探测](daily/day-101-preprocessor-and-feature-testing.md)
+- [Day 100 · Linkage, ODR & Forward Declarations：链接属性与打破循环依赖](daily/day-100-linkage-odr-forward-declarations.md)
+- [Day 99 · C++20 Modules & Header Units：模块接口隔离与平滑过渡](daily/day-099-modules-and-header-units.md)
+- [Day 98 · Week 14 & Chapter 10 Review：继承技术收束与多态边界工程评审](daily/day-098-week14-chapter10-review.md)
+- [Day 97 · Casts in Inheritance Hierarchies：static_cast、dynamic_cast 与零 RTTI 替代](daily/day-097-casts-in-inheritance-rtti.md)
+- [Day 96 · Interesting and Obscure Inheritance Issues：隐藏、默认参数静态绑定与协变返回](daily/day-096-obscure-inheritance-issues.md)
+- [Day 95 · Multiple Inheritance：多重继承、接口 Mixin 与菱形虚继承边界](daily/day-095-multiple-inheritance.md)
+- [Day 94 · Inheritance for Polymorphism：纯虚函数、抽象基类与运行期多态接口](daily/day-094-inheritance-for-polymorphism.md)
 - [Day 93 · Inheritance for Reuse：继承复用、父类生命周期与安全的扩展边界](daily/day-093-inheritance-for-reuse.md)
 - [Day 92 · Preventing Overriding：用 final 关闭不应再变化的继承点](daily/day-092-preventing-overriding-final.md)
 - [Day 91 · 第 13 周复盘：从类接口到运行时多态的稳定边界](daily/day-091-week13-review-inheritance-interface-boundaries.md)
@@ -63,18 +83,14 @@
 
 ## 每日课程结构
 
-每节约 60 分钟，固定十个环节：
+全站 Day 1–108 均已统一为无编号 **6 段式精简结构**，顶部只放一句话核心结论：
 
-1. 今日章节与建议阅读范围
-2. 昨日复习 3 问
-3. 核心概念
-4. C 写法 vs Modern C++
-5. 设计模式映射与稳定边界
-6. Embedded / System Design 场景
-7. 今日编码规范
-8. 可独立编译运行的 Lab / 练习
-9. 3 个常见坑
-10. 检查题（2 道知识/代码题 + 1 道设计题）
+1. `核心概念与代码`（必要时末尾附 1 行边界小注）
+2. `C vs Modern C++`
+3. `常见坑`
+4. `Embedded 边界与规范`
+5. `可编译 Lab`
+6. `自测与设计题`
 
 每 7 天安排一次包含 Code Review 与 Design Review 的工程化周复盘。
 

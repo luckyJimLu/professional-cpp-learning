@@ -1,68 +1,8 @@
 # Day 52 · Reconciling Generality and Ease of Use
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：越通用的接口，往往越需要调用者理解更多选项；越简单的接口，又容易只适配单一场景。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `constexpr` | **C++11** | C++14 放宽函数体限制；C++20 继续扩展可用于常量求值的操作。声明不保证每次调用都在编译期执行。 |
-| `enum class` | **C++11** | 有作用域枚举。 |
-| `override` / `final` | **C++11** | 用于虚函数覆盖检查、限制覆盖或继承。 |
-| `[[nodiscard]]` | **C++17** | 带说明字符串的形式从 C++20 起可用。 |
-| `<cstdint>` 固定宽度整数 | **C++11** | 精确宽度类型仅在实现提供对应整数类型时存在。 |
-| `std::array` | **C++11** | 固定大小容器。 |
-| `std::chrono` | **C++11** | 如 duration、time_point、steady_clock；不是所有 chrono 后增 API 都属于 C++11。 |
-| chrono 时长字面量 | **C++14** | 如 `100ms`；需要相应头文件与 `std::chrono_literals`。 |
-| `std::byte` | **C++17** | 字节枚举类型，不是整数算术类型。 |
-| `std::span` | **C++20** | 连续序列的非拥有视图；不自动延长底层对象生命周期。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-> 主教材主线：Chapter 6 · **Designing for Reuse → Reconciling Generality and Ease of Use**。
->
-> 今日目标：理解 reusable API 的核心张力：既要覆盖多种真实用途，又不能把复杂度全部转嫁给调用者。
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-先看大多数用户需要什么，再看少数用户需要控制什么。两个入口应复用同一验证与发送逻辑，不能各维护一套错误规则。
-
-**前置检查：** 先能解释 [Day 48](day-048-design-usable-interfaces.md)、[Day 50](day-050-easy-to-use-interfaces.md)、[Day 51](day-051-general-purpose-interfaces.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-阅读 Chapter 6 的 **Reconciling Generality and Ease of Use**。
-
-重点观察两个方向：
-
-- **Supply Multiple Interfaces**：为 common case 和 advanced case 提供不同层次的入口；
-- **Make Common Functionality Easy to Use**：最常见、最安全的路径应最短。
-
-不要把它理解成“同一个功能写很多重复 API”。真正目标是：
-
-```text
-稳定 mechanism
-   ↓
-高级、完整、显式的底层接口
-   ↓
-安全默认值 + 受限配置
-   ↓
-简单、面向常见任务的入口
-```
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. Day 51 为什么把 variation 分为值级、行为级和平台级？
-2. 固定 firmware 中，为什么 template/value policy 有时比 runtime Strategy 更合适？
-3. 一个“通用 API”如果允许无界 retry，会给 WCET 分析带来什么问题？
-
-## ③ 核心概念与场景对照（23 分钟，含进阶选读）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -76,7 +16,7 @@
 3. 从高级入口进入同一实现。
 4. 比较相同配置的结果。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 ### Generality 和 ease-of-use 的冲突
 
@@ -203,7 +143,7 @@ UART Adapter
 - 如果跨 task，queue delay 是否计入 deadline 必须定义；
 - tracing 不能改变实时路径的正确性。
 
-## ④ C 写法 vs Modern C++（7 分钟）
+## C vs Modern C++
 
 ### C：flags 驱动的万能入口
 
@@ -233,7 +173,13 @@ Status SendWith(std::span<const std::byte> payload, SendOptions options);
 
 类型系统承担单位和状态表达；common case 不要求调用者理解全部高级配置。
 
-## ⑤ 今日编码规范（7 分钟）
+## 常见坑
+
+1. **两个接口，两套实现**：common/advanced path 行为逐渐不一致。
+2. **安全默认值是假象**：简单 API 内部使用无限 timeout、heap 或不可预测 retry。
+3. **为了 Pattern 分层**：只有一个简单 operation，却引入 Facade + Factory + Strategy + Manager，增加 lifetime 与测试成本。
+
+## Embedded 边界与规范
 
 ### MUST：common case 使用安全、有界默认值
 
@@ -276,7 +222,7 @@ SendWith(data, options);
 
 这些规则延续规范的“读者优先、显式表达意图、避免惊讶、可静态检查就不要运行期猜测”。
 
-## ⑥ 可编译 Lab / 练习（8 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -331,18 +277,12 @@ bool Send(void* transport, void* data, int length, int timeout, int retries, boo
 
 然后回答：这里需要 Strategy 吗？如果 retry 只是次数配置，答案通常是“不需要”。
 
-## ⑦ 3 个常见坑（3 分钟）
-
-1. **两个接口，两套实现**：common/advanced path 行为逐渐不一致。
-2. **安全默认值是假象**：简单 API 内部使用无限 timeout、heap 或不可预测 retry。
-3. **为了 Pattern 分层**：只有一个简单 operation，却引入 Facade + Factory + Strategy + Manager，增加 lifetime 与测试成本。
-
-## ⑧ 检查题（2 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 两个入口名字不同，可以有相反的默认行为而不说明吗？
 
 <details>

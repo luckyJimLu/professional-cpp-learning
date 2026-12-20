@@ -1,69 +1,8 @@
 # Day 50 · Design Interfaces That Are Easy to Use
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：调用者必须记住额外状态机：`Initialize()` 是否调用、失败后是否能 `Cleanup()`、重复调用怎么办。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| lambda 表达式 | **C++11** | 泛型 lambda（auto 形参）、初始化捕获从 C++14 起可用；显式模板形参列表从 C++20 起可用。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `nullptr` | **C++11** | 空指针字面量；不要与整数 0 的类型混为一谈。 |
-| `enum class` | **C++11** | 有作用域枚举。 |
-| `auto` 类型推导 | **C++11** | C++14 才支持普通函数返回类型推导；C++20 才支持 `auto` 形参的简写函数模板。 |
-| `override` / `final` | **C++11** | 用于虚函数覆盖检查、限制覆盖或继承。 |
-| `[[nodiscard]]` | **C++17** | 带说明字符串的形式从 C++20 起可用。 |
-| Concepts / `requires` / `<concepts>` | **C++20** | 语言约束与标准库概念；`std::concepts` 不是标准命名空间。 |
-| `std::chrono` | **C++11** | 如 duration、time_point、steady_clock；不是所有 chrono 后增 API 都属于 C++11。 |
-| chrono 时长字面量 | **C++14** | 如 `100ms`；需要相应头文件与 `std::chrono_literals`。 |
-| `std::byte` | **C++17** | 字节枚举类型，不是整数算术类型。 |
-| `std::span` | **C++20** | 连续序列的非拥有视图；不自动延长底层对象生命周期。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-> 主教材主线：Chapter 6 · **Designing for Reuse → Design Usable Interfaces → Design Interfaces That Are Easy to Use**。
->
-> 今天把“谁来用、为什么用”进一步落实成 API 形状：**熟悉、直观、常用路径短、错误路径清楚、底层复杂性留在边界后面。**
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-先让常见用法只做必要选择，再把高级选项放在明确入口。少写代码不应以隐藏阻塞、失败或所有权为代价。
-
-**前置检查：** 先能解释 [Day 28](day-028-class-invariants-minimal-interface.md)、[Day 29](day-029-constructors-initialization-valid-state.md)、[Day 48](day-048-design-usable-interfaces.md)、[Day 49](day-049-consider-audience-purpose.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-建议阅读 Chapter 6 中 **Design Interfaces That Are Easy to Use**，重点关注四类问题：
-
-1. **Follow Familiar Ways of Doing Things**：遵循 C++ 使用者熟悉的构造、析构、容器、迭代、错误表达习惯。
-2. **Don't Omit Required Functionality**：不能为了“小接口”把调用者真正需要的操作删掉，逼迫其绕过抽象。
-3. **Present Uncluttered Interfaces**：不要把高级/底层能力与最常用能力混成 fat interface。
-4. **Provide Documentation**：类型系统能表达的 contract 用类型表达；无法表达的时序、线程、复杂度、lifetime 仍必须文档化。
-
-今天的目标不是“函数越少越好”，而是：
-
-```text
-常用任务 → 最短、最熟悉的路径
-高级任务 → 仍然可达，但不污染常用路径
-危险操作 → 不应成为默认入口
-```
-
----
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. 为什么 audience / purpose 应该先于接口成员列表确定？
-2. Adapter 隔离的是哪一类变化？为什么不应该把 Adapter 当成所有模块的默认层？
-3. `ModemCore(IByteTransport&)` 中谁拥有 transport？如果 transport 先销毁会发生什么？
-
----
-
-## ③ 核心概念与场景对照（23 分钟，含进阶选读）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -77,7 +16,7 @@
 3. 与显式选项调用比较。
 4. 检查离开作用域时的清理。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 ### 1. 熟悉的 C++ 习惯本身就是 API 资产
 
@@ -282,9 +221,7 @@ Diagnostics Task → 专用 diagnostics interface
 - 如果调用跨 task，文档明确排队时间是否计入 timeout；
 - facade 不应让同步外观看起来像“零延迟”。
 
----
-
-## ④ C 写法 vs Modern C++（7 分钟）
+## C vs Modern C++
 
 ### C / 旧式接口：调用者维护隐式生命周期
 
@@ -320,9 +257,13 @@ if (!result) {
 
 这比“构造成功但对象内部 invalid”更清楚。
 
----
+## 常见坑
 
-## ⑤ 今日编码规范（7 分钟）
+1. **“简单”变成“隐藏成本”**：Facade 把 blocking、retry、allocation 都藏起来，却不提供 timeout/WCET contract。
+2. **RAII 只做表面包装**：对象内部仍依赖全局 singleton，销毁顺序和 ownership 仍不清楚。
+3. **Facade Everywhere**：每个两三个函数的类都再包一层 Facade，增加跳转和 mock 层数，却没有隔离真实复杂度。
+
+## Embedded 边界与规范
 
 ### MUST：遵循熟悉的 C++ 生命周期习惯，资源优先 RAII
 
@@ -371,9 +312,7 @@ class ModemFacade {
 
 推荐：Facade 只表达目标 audience 的高频 use cases，高级能力通过独立接口访问。
 
----
-
-## ⑥ 可编译 Lab / 练习（8 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -443,22 +382,12 @@ public:
 8. retry 是否有上界未知；
 9. ownership/lifetime 未表达。
 
----
-
-## ⑦ 3 个常见坑（3 分钟）
-
-1. **“简单”变成“隐藏成本”**：Facade 把 blocking、retry、allocation 都藏起来，却不提供 timeout/WCET contract。
-2. **RAII 只做表面包装**：对象内部仍依赖全局 singleton，销毁顺序和 ownership 仍不清楚。
-3. **Facade Everywhere**：每个两三个函数的类都再包一层 Facade，增加跳转和 mock 层数，却没有隔离真实复杂度。
-
----
-
-## ⑧ 检查题（2 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** “让错误使用无法编译”可以覆盖所有错误吗？
 
 <details>
@@ -535,7 +464,3 @@ LoadConfig()
 - [ ] timeout / allocation / retry / WCET 是否仍然可见、可审计？
 - [ ] owner / borrow / teardown 顺序是否清楚？
 - [ ] 文档是否说明线程、callback、blocking 和复杂度 contract？
-
-## 下一步
-
-Day 51 继续 Chapter 6，进入 **Design General-Purpose Interfaces**，讨论“通用性”与“可定制性”如何不破坏易用性。

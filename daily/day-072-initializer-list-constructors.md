@@ -1,57 +1,8 @@
 # Day 72 · Initializer-List Constructors：花括号初始化的重载规则与边界
 
-> **主教材**：Marc Gregoire，《Professional C++》，Sixth Edition，Chapter 8 · *Gaining Proficiency with Classes and Objects*。
->
-> **今日范围**：p.281 起，*Initializer-List Constructors*；建议读完该小节（约 pp.281–282），重点理解 `std::initializer_list<T>` 构造函数、花括号初始化时的重载优先级和窄化转换规则。不要提前跳到 p.283 的 *Delegating Constructors*。
->
-> **辅教材**：Dmitri Nesteruk，《Design Patterns in Modern C++》。今天的重点是“是否需要模式”：小型值配置优先使用 value semantics / composition；必要时使用命名工厂函数表达创建意图，但不要把普通静态工厂函数包装成完整 Factory Method 层次。
->
-> **前置课程**：[Day 70 · 构造函数成员初始化列表与成员顺序](day-070-constructor-initializer-list-member-order.md)；[Day 71 · Copy Constructors 与 Value Semantics](day-071-copy-constructors-value-semantics.md)。
+> **一句话结论**：它在 `<initializer_list>` 中定义。
 
-**今天只解决一个问题：当一个类增加 `std::initializer_list<T>` 构造函数后，`{}` 到底会选择哪个构造函数？调用者以为传入的是“数量和填充值”，编译器是否可能把它解释成“两个列表元素”？**
-
-**学习目标**
-
-- 能识别 initializer-list constructor，并解释它与 constructor initializer list 的区别。
-- 理解 list-initialization 对 `std::initializer_list` 构造函数的优先选择规则。
-- 解释窄化转换、列表元素的 `const` 属性、临时 backing array 生命周期和 move-only 类型限制。
-- 为嵌入式配置选择固定容量值存储、命名工厂或 `std::span`，避免隐式动态分配与悬空 view。
-
-**60 分钟安排**：阅读 7 分钟 → 昨日复习 4 分钟 → 核心概念 15 分钟 → C/C++ 对照 5 分钟 → 设计模式映射 6 分钟 → Embedded 场景 6 分钟 → 规范 5 分钟 → Lab/练习 9 分钟 → 常见坑 2 分钟 → 检查题 1 分钟。
-
----
-
-## ① 今日章节与建议阅读范围（7 分钟）
-
-**Chapter 8，p.281 起：Initializer-List Constructors。**
-
-按原书小节阅读，建议重点标注：
-
-1. 什么样的构造函数属于 initializer-list constructor；
-2. `std::initializer_list<T>` 的元素类型与访问方式；
-3. `Class object{...}` 的 list-initialization 如何参与构造函数重载决议；
-4. 列表初始化为什么拒绝窄化转换；
-5. 容器式 API 为什么适合 initializer-list constructor，而普通业务类为什么要谨慎添加。
-
-**概念边界：**
-
-- *constructor initializer list / ctor-initializer*：构造函数冒号后用于初始化 base/member 的语法，Day 70 已学习。
-- *initializer-list constructor*：以 `std::initializer_list<T>` 为第一个参数、且没有其他参数或其余参数均有默认值的构造函数。
-- *list-initialization*：调用点使用 `{}` 的初始化形式；它可能选择 initializer-list constructor，但它本身不是某个类的构造函数。
-
-今天不提前学习 p.283 的 *Delegating Constructors*。
-
-## ② 昨日复习 3 问（4 分钟）
-
-承接 Day 71：
-
-1. **核心机制**：`Frame copy{source};` 与 `existing = source;` 分别调用什么操作？为什么一个创建对象、另一个不创建对象？
-2. **工程判断**：`std::span<T>` 被复制后，底层 buffer 的生命周期是否延长？RTOS queue 如果保存 span，谁必须保证 payload 在消费完成前仍然有效？
-3. **代码细节**：类中 `std::array<std::uint8_t, 16U> storage_` 与 `std::uint8_t* data_{storage_.data()}` 同时存在时，默认 copy constructor 会不会自动把新对象的 `data_` 重新指向新对象的 `storage_`？
-
-复习检查点：copy construction 创建新对象；span 是 borrow view；memberwise copy 不理解 raw pointer 的 ownership，也不会自动修复 self-pointer。
-
-## ③ 核心概念：Initializer-List Constructor 与 `{}` 重载决议（15 分钟）
+## 核心概念与代码
 
 ### 1. `std::initializer_list<T>` 是只读的临时列表视图
 
@@ -166,7 +117,9 @@ private:
 - 固定容量 `std::array` 可以把对象存储上界固定下来，但仍要验证列表长度不超过容量。
 - 不要在 ISR 或硬实时热路径中依赖隐式的、长度不受控的配置列表；构造期和运行期都要分别评估 WCET。
 
-## ④ C 写法 vs Modern C++（5 分钟）
+> **边界小注**：今天的变化轴是**初始化数据的表达方式**：调用者可能提供一组字节、一个数量与填充值，或运行期收到的外部 buffer。稳定边界是 `ByteFrame` 的容量、长度、数据所有权和错误模型。
+
+## C vs Modern C++
 
 ### C：通过函数名表达不同语义
 
@@ -206,41 +159,13 @@ ByteFrame bytes{0x41U, 0x54U, 0x0DU};
 
 **结论：**Modern C++ 的便利来自更强的语法表达力，也意味着 API 作者必须更谨慎地设计重载集合。对语义容易混淆的“数量+填充值”和“元素列表”，C 风格命名函数、C++ 命名工厂或 tag type 可能更清楚。
 
-## ⑤ 设计模式映射：先保持简单，必要时用命名工厂（6 分钟）
+## 常见坑
 
-### 真实变化轴与稳定边界
+1. **把 `{}` 当成与 `()` 完全等价的语法**：initializer-list constructor 可能优先被选择；新增重载甚至可能改变已有调用点的语义。
+2. **把 `std::initializer_list` 当成 owning container**：它提供只读列表访问，不负责长期 payload 生命周期；保存 view/迭代器可能悬空。
+3. **把列表初始化当成实时安全保证**：列表长度、构造函数内部容器、复制成本和错误路径仍需审计；initializer-list 元素是 const，也不适合直接构造 move-only 资源集合。
 
-今天的变化轴是**初始化数据的表达方式**：调用者可能提供一组字节、一个数量与填充值，或运行期收到的外部 buffer。稳定边界是 `ByteFrame` 的容量、长度、数据所有权和错误模型。
-
-### Pattern 决策
-
-- **默认不使用 GoF Pattern**：一个固定容量值类型不需要 Strategy、Observer、Decorator、Proxy 或继承层次。
-- **Composition**：`ByteFrame` 由固定数组、长度和状态组成；数组是 owner，访问接口返回 borrow。
-- **命名工厂函数（API 技巧，不等于必须引入 Factory Method Pattern）**：`ByteFrame::Filled(count, value)` 与 `ByteFrame::FromBytes({...})` 可以避免 `{count, fill}` 被解释成两个列表元素。
-- **Tag type**：如果构造模式较多且需要保留构造函数，可用 `FillTag` / `BytesTag` 区分语义；只有调用点确实需要时再增加。
-- **不使用 Builder**：固定容量、小字段、少量构造模式不需要逐步配置对象。
-
-### Ownership / Borrow / Lifetime
-
-- initializer-list backing array 只在规定的临时生命周期内有效；构造函数若要长期保存内容，必须复制到 owner 成员。
-- `std::span<const std::uint8_t>` 表达外部借用，不延长 buffer lifetime；异步队列不得保存指向调用者临时数组的 span。
-- `std::array` 表达独立值；复制后 payload 独立，成本 O(N) 且容量固定。
-- `std::vector` 可能拥有动态内存；在构造路径分配是允许的前提必须明确，不要把它放进 ISR/硬实时路径。
-- 如果以后引入异步发送 callback，必须定义谁拥有 payload、callback 是否捕获 `this`、取消/反注册、in-flight drain 和 teardown 顺序。
-
-### 决策流程
-
-```text
-需求变化
-  → 识别初始化语义（元素列表 / count+fill / runtime buffer）
-  → 定义稳定边界（容量、长度、错误、所有权）
-  → 选择语言机制（initializer_list / named factory / span）
-  → 判断是否需要 Pattern（今天通常不需要）
-  → 设计 owner / borrow / lifetime
-  → 检查分配、锁、阻塞、callback 与 WCET 上界
-```
-
-## ⑥ Embedded / System Design 场景：Modem AT Frame 与静态板级配置（6 分钟）
+## Embedded 边界与规范
 
 ### 场景 A：静态 AT 命令模板
 
@@ -278,7 +203,7 @@ Hardware
 - **错误传播**：列表超容量属于配置错误；外部输入超长属于可恢复输入错误。两者应通过不同的校验边界进入统一 Status 模型。
 - **硬件替换**：ByteFrame 不暴露 UART handle、DMA descriptor 或 RTOS queue 类型；HAL adapter 负责平台差异。
 
-## ⑦ 今日编码规范（5 分钟）
+### 编码规范
 
 ### MUST 1：不得把 initializer_list view 保存为长期成员
 
@@ -319,7 +244,7 @@ auto bytes = ByteFrame::FromBytes({0x41U, 0x54U, 0x0DU});
 
 推荐写法：使用 `std::span<const std::uint8_t>` 表达借用范围，检查 `size()`、目标容量和 timeout；若要跨任务/异步生命周期，先复制到有明确 owner 的固定容量对象或 pool handle。实时路径必须给出最大 N、allocation、锁、阻塞和 callback 上界。
 
-## ⑧ 可编译 Lab / 练习（9 分钟）
+## 可编译 Lab
 
 所有源码均为独立编译单元，每个文件包含自己的 `int main()`。不要把两个文件合并编译。
 
@@ -378,13 +303,7 @@ intended count=4, intended fill=170
 
 修复后至少应能观察到：`Filled(4, 0xAA)` 得到 4 个 170；`FromBytes({4, 0xAA})` 得到两个元素 4、170。请把修复后的程序直接保存在这个独立 `.cpp` 中。
 
-## ⑨ 3 个常见坑（2 分钟）
-
-1. **把 `{}` 当成与 `()` 完全等价的语法**：initializer-list constructor 可能优先被选择；新增重载甚至可能改变已有调用点的语义。
-2. **把 `std::initializer_list` 当成 owning container**：它提供只读列表访问，不负责长期 payload 生命周期；保存 view/迭代器可能悬空。
-3. **把列表初始化当成实时安全保证**：列表长度、构造函数内部容器、复制成本和错误路径仍需审计；initializer-list 元素是 const，也不适合直接构造 move-only 资源集合。
-
-## ⑩ 检查题（1 分钟）
+## 自测与设计题
 
 ### Q1 · 知识检查
 
@@ -403,17 +322,3 @@ intended count=4, intended fill=170
 一个 Modem Driver 需要三种输入：固定板级初始化命令、运行期 parser 生成的 AT payload、以及 DMA 正在读取的发送 buffer。请判断分别使用 initializer-list constructor、命名工厂、`std::span`、固定容量 value type 或 pool handle 中哪些；说明变化轴、稳定边界、owner/borrow/lifetime、线程/IRQ 上下文、最大复制长度与 WCET。
 
 **答案要点**：小型 source-defined 板级配置可以使用 initializer-list，但构造时复制到固定容量 owner；运行期 parser 输入使用 span + 长度/容量校验，若跨任务则复制或转移 pool handle；DMA buffer 在 completion/cancel 前仍由明确 owner 保持存活；不需要为这三种输入引入 Strategy/Observer/Builder。若 `{count, fill}` 与列表元素语义冲突，使用命名工厂或 tag type。
-
----
-
-## 下一课
-
-**Day 73 · Delegating Constructors（p.283 起）**。继续沿 Chapter 8 原书顺序推进：多个构造入口如何委托给一个主构造函数，避免重复初始化逻辑，同时保持单一对象不变量。
-
-## 参考资料
-
-- [Day 71 · Copy Constructors and Value Semantics](day-071-copy-constructors-value-semantics.md)
-- [Embedded C++ Coding Guideline 学习索引](../guidelines/embedded-cpp-guideline-notes.md)
-- [Wiley · Professional C++ Chapter 8](https://onlinelibrary.wiley.com/doi/10.1002/9781394193202.ch8)
-- [C++ draft · List-initialization](https://eel.is/c++draft/dcl.init.list)
-- [cppreference · std::initializer_list](https://en.cppreference.com/w/cpp/utility/initializer_list)

@@ -1,44 +1,8 @@
 # Day 93 · Inheritance for Reuse：继承复用、父类生命周期与安全的扩展边界
 
-> **主教材**：Marc Gregoire, *Professional C++, Sixth Edition*（C++23），Chapter 10 · Discovering Inheritance Techniques。  
-> **今日小节**：Inheritance for Reuse，目录范围 pp.370–379。  
-> **小节覆盖**：WeatherPrediction 示例、Adding Functionality in a Derived Class、Replacing Functionality in a Derived Class、Respect Your Parents、Parent Constructors / Destructors、构造与析构期间的 virtual dispatch、Referring to Parent Names、Casting Up and Down。  
-> **辅教材**：Dmitri Nesteruk, *Design Patterns in Modern C++*；仅用于判断 Template Method、Strategy、Decorator 与 composition 的边界。  
-> **仓库扩展**：[组合优于继承与行为模式](../patterns/03-behavioral-patterns.md)；结合既有 ownership / lifetime 课程。  
-> **预计用时**：60 分钟。
+> **一句话结论**：继承至少涉及两个不同设计问题：。
 
-## ① 今日章节与建议阅读范围（约 6 分钟）
-
-今天沿 Chapter 10 的原书顺序，承接 Day 92 的 Preventing Overriding：
-
-- **Chapter 10 · Discovering Inheritance Techniques**
-- 今日小节：**Inheritance for Reuse**
-- **建议阅读：pp.370–379**。按小节顺序阅读：
-  1. WeatherPrediction：p.370
-  2. Adding Functionality in a Derived Class：p.371
-  3. Replacing Functionality in a Derived Class：p.373
-  4. Respect Your Parents / Parent Constructors / Parent Destructors：pp.373–376
-  5. virtual Member Function Calls within Constructors and Destructor：p.376
-  6. Referring to Parent Names：p.377
-  7. Casting Up and Down：p.379
-- 阅读时持续追问：**我是在表达 is-a，还是只想复用几行代码？父类是否拥有必须保持的不变量？派生类能否真正替代父类？**
-- **下一小节**：Inheritance for Polymorphism，p.380；今天不提前展开 SpreadsheetCell 多态层次。
-
-**60 分钟安排**：教材阅读 6 分钟 → 昨日复习 5 分钟 → 继承复用与生命周期 14 分钟 → C / Modern C++ 对照 6 分钟 → Pattern 判断 7 分钟 → Embedded 场景 8 分钟 → 编码规范与 Lab 9 分钟 → 检查题 5 分钟。
-
-## ② 昨日复习 3 问（约 5 分钟）
-
-1. Day 92 中，class-level final 与 virtual member-level final 分别关闭什么扩展点？如果 UART 和 USB 都要实现同一个稳定 transport contract，哪个类不应被标记为 final？
-2. Day 92 的 NVI 中，为什么 public Send() 保持 non-virtual，而 DoSend() 是 virtual hook？如果在 DoSend() 中增加日志，是否自动解决了异步 DMA buffer 的生命周期？
-3. 阅读下面声明，判断它是“真正重写”还是“隐藏名称”：派生类声明了与基类同名、但参数不同的非虚函数。若要保留基类同名重载集合，应该使用什么声明？
-
-**复习要点：**
-
-- final 是编译期继承约束，不是 ownership、线程安全或 WCET 证明。
-- NVI 把稳定流程留在非虚 public API，把变化点放在受控 hook；hook 的 owner、调用上下文和生命周期仍需单独定义。
-- 不同签名的同名函数不等于 override；派生类声明会隐藏基类同名 overload set，可用 using 声明恢复可见性。
-
-## ③ 核心概念：继承可以复用实现，但不能把“复用”误写成 is-a（约 14 分钟）
+## 核心概念与代码
 
 ### 3.1 两个不同问题：类型替代与代码复用
 
@@ -182,7 +146,9 @@ class Derived : public Base {
 
 嵌入式项目若关闭 RTTI，不要用不安全 static_cast 伪装安全检查。优先调整接口、用 enum class + 已验证的 tag、std::variant（类型集合封闭时）或在创建边界保留具体类型信息。
 
-## ④ C 写法 vs Modern C++：从共享代码到明确的关系（约 6 分钟）
+> **边界小注**：以 Modem transport 为例：
+
+## C vs Modern C++
 
 | 维度 | C / 旧式实现 | Modern C++ |
 |---|---|---|
@@ -196,44 +162,13 @@ class Derived : public Base {
 
 现代 C++ 并不要求所有复用都走继承。把共享实现做成一个独立小组件，通常更容易单测、替换和复用，也更容易给 RAM / WCET 设上界。
 
-## ⑤ 设计模式映射：Strategy、Template Method、Decorator 与 Composition（约 7 分钟）
+## 常见坑
 
-### 5.1 先识别真实变化轴
+1. **把同名函数当成 override**：基类函数非 virtual，或派生签名不匹配时，不会形成预期动态分派。对每个重写使用 override；需要保留基类 overload set 时使用 using Base::Function。
+2. **在构造 / 析构中调用 virtual 初始化或清理派生资源**：构造阶段派生部分尚未建立，析构阶段派生部分已销毁；不要把派生 hook 当成可用的生命周期回调。
+3. **为了复用而建立深继承树，再用 downcast 找回具体类型**：这会同时损害 substitutability、可测试性和实时可审计性。先考虑 composition、value component、Strategy 或封闭类型集合；只有真实 is-a 才 public inherit。
 
-以 Modem transport 为例：
-
-- UART / USB / Fake 的底层写入机制不同，且设备启动时可能选择实现：这是运行时变化轴，适合 Strategy（稳定 Transport interface + composition）。
-- 重试预算、字节计数、校验策略被多个业务类使用：这是共享实现，不是 is-a；优先把 RetryBudget / ByteCounter 作为成员对象。
-- 所有实现都必须执行同一套验证、再调用一个硬件 hook：可以考虑 Template Method / NVI，但只在流程确实稳定且 hook 受控时使用。
-- trace / metrics 需要独立叠加在 transport 外部：可考虑 Decorator；如果只有一个计数器，普通成员或 helper 更简单。
-
-### 5.2 模式与 C++ 机制
-
-| 机制 / Pattern | 适用变化 | 主要成本 / 边界 |
-|---|---|---|
-| Composition | 复用状态或实现；has-a | 成员生命周期、调用委托；通常最清楚 |
-| Strategy | 运行期替换 transport / 算法 | virtual call、对象组装、owner / borrow |
-| Template Method / NVI | 固定算法骨架 + 少量受控 hook | 基类需要稳定且可验证的不变量；避免过深继承 |
-| Decorator | 多个可独立叠加的包装行为 | 包装链长度、顺序、生命周期和调用开销 |
-| Private inheritance | 仅内部实现复用且确有基类语义需求 | 仍耦合基类布局、protected 细节和初始化顺序 |
-| Template / concept | 编译期固定实现 | 代码膨胀、编译时间、实例化复杂度 |
-
-### 5.3 Ownership / Borrow / Lifetime
-
-- Composition root 拥有 UartTransport / UsbTransport 具体对象。
-- ModemSender 通过 Transport& 借用策略；Transport owner 必须比 ModemSender 活得更久。
-- RetryBudget 由 ModemSender 按值拥有；没有共享所有权需求，不使用 shared_ptr。
-- 如果 transport 将 buffer 交给 DMA 异步读取，span 只描述借用范围，不延长 buffer 生命周期；必须由固定 buffer pool / ring 的明确 owner 持有，直到 completion、cancel 或 drain。
-- 若添加 callback，必须定义 registration token、unregister、in-flight callback drain、执行线程 / ISR 上下文和销毁顺序。继承关系不负责这些事情。
-
-### 5.4 何时保持简单
-
-- 只有一个实现且没有测试替身需求：具体类型 + composition 即可。
-- 多个实现需要运行时替换：Strategy。
-- 多个类型只是共享计数器：成员对象，不建 RetryCounter 基类。
-- 不要为了“以后可能复用”先做 BaseManager、Factory、ServiceLocator 和多层 abstract base。
-
-## ⑥ Embedded / System Design：Modem transport 与重试策略（约 8 分钟）
+## Embedded 边界与规范
 
 推荐边界：
 
@@ -274,7 +209,7 @@ ModemSender
 - **错误传播**：busy、timeout、invalid argument、hardware failure 应保留不同状态，不能只返回 bool。
 - **硬件可替换性**：Host Fake 与生产 UART / USB 实现遵守相同 Write contract，包括空输入、最大长度、timeout 和线程上下文。
 
-## ⑦ 今日编码规范（MUST / SHOULD / MAY）
+### 编码规范
 
 ### MUST 1：public inheritance 必须表达可替代关系；仅共享状态 / 算法时使用 composition
 
@@ -342,7 +277,7 @@ if (auto* uart = dynamic_cast<UartTransport*>(transport)) {
 
 命名、enum class、explicit、小接口、RAII、错误模型和固定容量要求继续沿用既有 guideline；新增继承层级必须在 Code Review 中写明 is-a 证明、owner / borrow 和 teardown 规则。
 
-## ⑧ 可编译 Lab / 练习（约 9 分钟）
+## 可编译 Lab
 
 每个文件都包含自己的 int main()，必须独立编译运行。不要把多个 main() 链接到同一个程序。
 
@@ -400,13 +335,7 @@ g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-093/exercise-0
 
 **通过标准**：业务类不再 is-a RetryBudget；每个 owner 明确拥有自己的 policy；外部无法绕过业务接口修改内部预算；输出能证明重构前后的行为边界。
 
-## ⑨ 三个常见坑
-
-1. **把同名函数当成 override**：基类函数非 virtual，或派生签名不匹配时，不会形成预期动态分派。对每个重写使用 override；需要保留基类 overload set 时使用 using Base::Function。
-2. **在构造 / 析构中调用 virtual 初始化或清理派生资源**：构造阶段派生部分尚未建立，析构阶段派生部分已销毁；不要把派生 hook 当成可用的生命周期回调。
-3. **为了复用而建立深继承树，再用 downcast 找回具体类型**：这会同时损害 substitutability、可测试性和实时可审计性。先考虑 composition、value component、Strategy 或封闭类型集合；只有真实 is-a 才 public inherit。
-
-## ⑩ 检查题（约 5 分钟）
+## 自测与设计题
 
 ### 知识 / 代码检查
 
@@ -433,16 +362,3 @@ g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-093/exercise-0
 6. DMA buffer、callback registration、timeout、最大重试次数和 WCET 如何形成可审计上界？
 
 **答题检查路径**：需求变化 → 识别变化轴 → 找稳定 contract → 选择 composition / public inheritance / template → 设计 owner / borrow / lifetime → 检查 teardown、RTOS context 与实时上界 → Code Review。
-
----
-
-## 本日完成标准
-
-- 能解释“代码复用”与“可替代性”是两个不同问题。
-- 能正确写出基类构造参数、理解构造 / 析构顺序与 virtual dispatch 边界。
-- 能区分 name hiding、using Base::name 与 Base::name() 限定调用。
-- 能解释 implicit upcast、dynamic_cast 和 static_cast downcast 的不同保证。
-- 能把真实 is-a 留给 public inheritance，把普通共享实现迁移到 composition。
-- 主 Lab 与 Exercise 01 都能独立编译运行；Exercise 的重构结果仍能通过同一命令验证。
-
-**下一课 Day 94**：Chapter 10 · Inheritance for Polymorphism，p.380；从 SpreadsheetCell 案例进入抽象基类、纯虚函数与运行时多态接口。

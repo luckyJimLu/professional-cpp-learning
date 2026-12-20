@@ -1,44 +1,8 @@
 # Day 74 · Converting Constructors and Explicit Constructors：让隐式转换成为有意设计
 
-> **日期**：2026-11-07  
-> **主教材**：Marc Gregoire, *Professional C++, Sixth Edition*（C++23），Chapter 8 · *Gaining Proficiency with Classes and Objects*。  
-> **今日阅读**：p.284，*Converting Constructors and Explicit Constructors*。只学习本小节，不提前跳章。  
-> **辅教材**：Dmitri Nesteruk, *Design Patterns in Modern C++*。扩展聚焦 value object、显式边界与必要时的 Adapter，不引入无关 GoF 层次。  
-> **前置课程**：[Day 72 · Initializer-List Constructors](day-072-initializer-list-constructors.md)、[Day 73 · Delegating Constructors](day-073-delegating-constructors.md)。
+> **一句话结论**：没有声明为 `explicit`、并且可以用一个实参调用的构造函数，可以提供从实参类型到类类型的隐式转换。
 
-**今天只解决一个问题：当构造函数允许把整数隐式转换成业务类型时，这种便利是否真的符合 API 语义？**
-
-**学习目标**：识别 converting constructor；区分四种初始化语法；正确使用 `explicit` 与 C++20 `explicit(bool)`；用 type traits 检查转换契约；在 Modem/RTOS API 中用强类型区分单位；理解 `explicit` 不等于运行期输入校验。
-
-**60 分钟安排**：阅读 7 分钟 → 复习 4 分钟 → 概念 15 分钟 → C/C++ 对照 5 分钟 → 设计映射 6 分钟 → Embedded 7 分钟 → 规范 5 分钟 → Lab/练习 8 分钟 → 常见坑 2 分钟 → 检查题 1 分钟。
-
----
-
-## ① 今日章节与建议阅读范围（7 分钟）
-
-**Chapter 8，p.284：Converting Constructors and Explicit Constructors。** 阅读重点：
-
-1. 非 `explicit` 构造函数如何提供从参数类型到类类型的隐式转换；
-2. 单参数构造函数，以及其他参数均有默认值、可由一个实参调用的构造函数；
-3. direct-init、copy-init、direct-list-init、copy-list-init 的区别；
-4. `explicit` 如何阻止构造函数参与隐式转换；
-5. 函数参数、返回值和赋值表达式中的用户定义转换。
-
-C++20 `explicit(bool)` 作为 C++23 语言补充简要介绍；conversion operator 等其他转换机制不作为今天的主线。
-
-阅读时持续追问：`ConfigureTimeout(500U)` 为什么能通过编译？调用者表达的是 500 毫秒、500 个 tick，还是 500 次重试？
-
-## ② 昨日复习 3 问（4 分钟）
-
-承接 Day 73：
-
-1. **核心机制**：`UartConfig() : UartConfig(115200U) {}` 中，哪个构造函数真正初始化成员？目标构造函数体与委托构造函数体谁先执行？
-2. **工程判断**：为什么 UART open、DMA start、RTOS task 创建和 callback 注册不应隐藏在 canonical constructor 中？哪些动作应放入显式 `Start(timeout)`？
-3. **代码细节**：为什么 `UartConfig() { UartConfig(115200U); }` 不是委托构造？它实际创建了什么对象？
-
-复习要点：委托写在 mem-initializer 中；目标构造函数负责 base/member 初始化；构造只建立有效对象，不隐式执行可能失败的硬件启动。
-
-## ③ 核心概念：Converting Constructor 与 `explicit`（15 分钟）
+## 核心概念与代码
 
 ### 1. 隐式转换从哪里发生
 
@@ -133,7 +97,9 @@ private:
 - `Milliseconds{500U}` 不会自动转换成 RTOS tick；平台 Adapter 负责舍入、溢出检查和单位转换。
 - 类型安全与输入校验是两道不同的门。
 
-## ④ C 写法 vs Modern C++（5 分钟）
+> **边界小注**：**变化轴**：数值背后的语义不同（毫秒、tick、字节、重试次数、baud rate）。**稳定边界**：API 参数类型和单位契约。
+
+## C vs Modern C++
 
 ### C：相同整数类型无法阻止参数写反
 
@@ -185,25 +151,13 @@ ModemConfigure(Milliseconds{500U}, RetryCount{3U});
 | 扩展性 | 易继续堆整数参数 | 可组合单位类型与 Config |
 | 成本 | 调用短、语义依赖命名 | 调用更显式，通常无运行期成本 |
 
-## ⑤ 设计模式映射：Value Object + 显式 Adapter 边界（6 分钟）
+## 常见坑
 
-**变化轴**：数值背后的语义不同（毫秒、tick、字节、重试次数、baud rate）。**稳定边界**：API 参数类型和单位契约。
+1. **默认单参数构造函数可隐式转换**：函数参数、返回值、赋值表达式可能悄悄发生用户定义转换，整数单位尤其危险。
+2. **误解 explicit 的覆盖范围**：direct-init/direct-list-init 可用；copy-list-init 若选中 explicit 构造函数则不合法。四种初始化语法不能混为一谈。
+3. **把 explicit 当作范围校验或 Pattern**：它不验证 0、最大值、tick overflow，也不解决 callback lifetime；输入验证、owner/lifetime 和实时约束仍需分别设计。
 
-- **优先 Value Object / Strong Type**：`Milliseconds`、`RetryCount` 是小型值类型，拥有自己的整数，复制成本低。
-- **不需要 Strategy**：没有运行期可替换算法；转换策略是编译期 API 契约。
-- **不需要 Builder / Factory Method**：单个标量包装不需要创建层次。可能失败的输入校验可以用 `TryCreate`，不等于必须引入 GoF Factory。
-- **必要时使用 Adapter**：底层 C HAL 仍接收 `uint32_t timeout_ms`，由单一 `UartAdapter` 将强类型转换为平台参数；不要让业务层到处 `.Count()` 或换算 tick。
-- **Composition**：`ModemConfig` 组合 `Milliseconds`、`RetryCount`、`BaudRate`，不需要继承。
-
-**Ownership / Borrow / Lifetime**：这些类型按值拥有标量，不借用外部 buffer；同步参数按值传递，RTOS event payload 也可按值复制。异步 callback 若需要配置，优先按值捕获小型不可变值，不要为一个整数延长整个 Modem 对象生命周期。若 Adapter 保存 `IUart&`，它是 borrow，composition root 必须保证被借用对象活得更久。不要使用 `shared_ptr<Milliseconds>` 或全局可变配置。
-
-```text
-识别数值语义 → 定义强类型稳定边界 → 选择 explicit/value object
-      → 只有 HAL 差异真实存在时才用 Adapter
-      → 设计 owner/borrow/lifetime → 检查范围、单位换算与 WCET
-```
-
-## ⑥ Embedded / System Design：Modem Timeout 与 RTOS Tick（7 分钟）
+## Embedded 边界与规范
 
 Modem 命令至少包含 response timeout（毫秒）、retry count（次数）、DMA completion timeout（毫秒）和 RTOS wait timeout（tick）。它们可能都是 `uint32_t`，却不是同一种量。
 
@@ -230,7 +184,7 @@ Modem Application
 - **硬件替换**：业务层只依赖 `Milliseconds`；FreeRTOS/Zephyr/Linux Adapter 各自实现平台换算。
 - **Callback**：异步命令按值保存 timeout；仍须定义 callback owner、cancel/unregister、in-flight drain 与 teardown。
 
-## ⑦ 今日编码规范（5 分钟）
+### 编码规范
 
 ### MUST 1：单参数构造函数默认 `explicit`
 
@@ -270,7 +224,7 @@ SetTimeout(Milliseconds{500U});
 
 普通业务类型直接 `explicit`。只有模板包装器确需跟随底层转换语义时才用 `explicit(bool)`，并以 `requires` 限制构造条件。外部输入范围通过独立校验和 Status / expected 错误模型处理。
 
-## ⑧ 可编译 Lab / 练习（8 分钟）
+## 可编译 Lab
 
 所有文件均为独立编译单元，各自包含 `int main()`；必须分别编译。
 
@@ -319,13 +273,7 @@ Both raw integer calls compiled; review whether that is desirable.
 4. 加入 `<type_traits>` 和 `static_assert`：两种类型都能从 `uint32_t` 直接构造，但不能从 `uint32_t` 隐式转换。
 5. 保留 `int main()`、输出和独立编译；不引入 `shared_ptr`、Factory 层次或全局可变状态。
 
-## ⑨ 3 个常见坑（2 分钟）
-
-1. **默认单参数构造函数可隐式转换**：函数参数、返回值、赋值表达式可能悄悄发生用户定义转换，整数单位尤其危险。
-2. **误解 explicit 的覆盖范围**：direct-init/direct-list-init 可用；copy-list-init 若选中 explicit 构造函数则不合法。四种初始化语法不能混为一谈。
-3. **把 explicit 当作范围校验或 Pattern**：它不验证 0、最大值、tick overflow，也不解决 callback lifetime；输入验证、owner/lifetime 和实时约束仍需分别设计。
-
-## ⑩ 检查题（1 分钟）
+## 自测与设计题
 
 ### Q1 · 知识检查
 
@@ -356,17 +304,3 @@ void ModemConfigure(std::uint32_t timeout,
 请判断只改参数名、使用 alias、创建强类型 value object，还是在 HAL 边界增加 Adapter。说明变化轴、稳定接口、explicit 选择、owner/borrow/lifetime、tick 舍入与溢出、timeout、ISR/任务上下文、动态分配/锁/WCET，以及为什么不需要 Strategy / Builder / shared_ptr。
 
 **自检原则**：先识别数值语义，再建立稳定类型边界；先设计 lifetime，再选择 pointer；`explicit` 阻止意外隐式转换，运行期校验拒绝非法值；Pattern 是工具不是目标。
-
----
-
-## 下一课
-
-**Day 75 · Chapter 8 · 继续原书 p.284 之后的下一小节。** 下一次生成前仍须根据教材目录核验具体标题，不预先跳到 Chapter 9。
-
-## 参考资料
-
-- [Day 73 · Delegating Constructors](day-073-delegating-constructors.md)
-- [C++ draft · Converting constructors](https://eel.is/c++draft/class.conv.ctor)
-- [C++ draft · explicit specifier](https://eel.is/c++draft/dcl.fct.spec)
-- [cppreference · Converting constructor](https://en.cppreference.com/w/cpp/language/converting_constructor)
-- [Wiley · Professional C++, Sixth Edition](https://www.wiley.com/en-us/shop/general-introductory-computer-science/professional-c-6th-edition-p-9781394193172)

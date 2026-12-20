@@ -1,58 +1,8 @@
 # Day 30 · Composition：用对象组合分配职责
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：若 ModemSession 同时负责 UART 寄存器、AT 编码、超时、重试、状态机和日志，很快会成为 God Object。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `constexpr` | **C++11** | C++14 放宽函数体限制；C++20 继续扩展可用于常量求值的操作。声明不保证每次调用都在编译期执行。 |
-| `nullptr` | **C++11** | 空指针字面量；不要与整数 0 的类型混为一谈。 |
-| `enum class` | **C++11** | 有作用域枚举。 |
-| `override` / `final` | **C++11** | 用于虚函数覆盖检查、限制覆盖或继承。 |
-| `[[nodiscard]]` | **C++17** | 带说明字符串的形式从 C++20 起可用。 |
-| `<cstdint>` 固定宽度整数 | **C++11** | 精确宽度类型仅在实现提供对应整数类型时存在。 |
-| `std::array` | **C++11** | 固定大小容器。 |
-| 标准智能指针与 `std::make_shared` | **C++11** | `unique_ptr`、`shared_ptr`、`weak_ptr`、`enable_shared_from_this`；不要据此把所有相关辅助函数都标为 C++11。 |
-| 移动语义 / `std::move` / `std::forward` | **C++11** | `std::move` 本身执行类型转换，不直接搬运资源。 |
-| `std::chrono` | **C++11** | 如 duration、time_point、steady_clock；不是所有 chrono 后增 API 都属于 C++11。 |
-| chrono 时长字面量 | **C++14** | 如 `100ms`；需要相应头文件与 `std::chrono_literals`。 |
-| `std::span` | **C++20** | 连续序列的非拥有视图；不自动延长底层对象生命周期。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-**Chapter 5 · Designing with Classes**
-
-Composition：用对象组合分配职责
-
-今日目标：从“一个类做所有事情”转向“对象各司其职，再通过 has-a 关系协作”。重点理解组合、借用依赖与所有权不是同一个概念，并把它应用到 Modem/Driver 结构中。
-
-## ① 今日章节与建议阅读范围（5分钟）
-
-### 新手起步：先知道今天在解决什么
-
-先画对象关系，再画销毁顺序。一个对象需要另一个对象提供服务，不等于它应决定对方的生命周期。
-
-**前置检查：** 先能解释 [Day 4](day-004-references-parameter-passing.md)、[Day 19](day-019-requirements-architecture-boundaries.md)、[Day 28](day-028-class-invariants-minimal-interface.md)、[Day 29](day-029-constructors-initialization-valid-state.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 5 · Designing with Classes。围绕类之间的关系、职责分配、对象作为成员，以及接口如何表达协作关系阅读。重点问：对象是否真正拥有另一个对象？只是借用服务吗？生命周期是否天然绑定？
-
-## ② 昨日复习 3 问（5分钟）
-
-- 为什么“构造完成即有效”有利于维护 invariant？
-
-- 单参数 constructor 为什么通常应 explicit？
-
-- 为什么可能失败、阻塞的硬件启动过程通常不适合偷偷放进 constructor？
-
-参考：constructor 建立对象自身不变量；explicit 防止意外转换；硬件启动属于运行期可恢复操作，应通过 Start/Open 等显式 API 返回统一 Status。
-
-## ③ 核心概念讲解（15分钟）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -66,7 +16,7 @@ Composition：用对象组合分配职责
 3. 发送正常命令。
 4. 空命令或无效超时沿错误路径返回。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 ### 3.1 从“类”转向“对象关系”
 
@@ -105,7 +55,7 @@ explicit ModemSession(ITransport& transport) : transport_(transport) {}
 
 - 只为了复用实现，不要急着继承。
 
-## ④ C 写法 vs 现代 C++ 写法（10分钟）
+## C vs Modern C++
 
 传统 C：依赖藏在全局状态。
 
@@ -138,7 +88,16 @@ private:
   ITransport& transport_;  // borrowed
 };
 ```
-## ⑤ 今日编码规范（10分钟）
+
+## 常见坑
+
+- 为了代码复用而继承：继承首先是语义关系。
+
+- 所有依赖都 shared_ptr：它表达共享所有权，不是通用依赖容器。
+
+- 组合后仍暴露底层全部接口：GetUart().WriteRegister() 会击穿抽象边界。
+
+## Embedded 边界与规范
 
 MUST：非拥有访问用引用/裸指针，并明确生命周期；SHOULD：接口尽量小；MUST：实时路径避免动态分配。
 
@@ -170,7 +129,7 @@ private:
 };
 ```
 
-## ⑥ 可编译小实验（20分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -268,20 +227,12 @@ g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-030/main.cpp -
 /tmp/day-030
 ```
 
-## ⑦ 3 个常见坑（5分钟）
-
-- 为了代码复用而继承：继承首先是语义关系。
-
-- 所有依赖都 shared_ptr：它表达共享所有权，不是通用依赖容器。
-
-- 组合后仍暴露底层全部接口：GetUart().WriteRegister() 会击穿抽象边界。
-
-## ⑧ 2 道检查题（5分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 组合是否意味着必须使用 shared_ptr？
 
 <details>

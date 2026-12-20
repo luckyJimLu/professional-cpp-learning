@@ -1,45 +1,8 @@
 # Day 78 · Assignment Operators：Copy / Move Assignment 与资源语义
 
-> **日期**：2026-11-11  
-> **主教材**：Marc Gregoire, *Professional C++, Sixth Edition*（C++23），Chapter 8 · *Gaining Proficiency with Classes and Objects*，**p.288–293：Assignment Operators**。Day 77 已在仓库确认本节为下一主题；Chapter 8 的页码范围为 259–293，Chapter 9 从 p.295 开始。建议读完本节并在 Chapter 9 标题处停止。  
-> **前置课程**：[Day 77 · 第 11 周复盘](day-077-week11-review-constructors-destruction.md)、[Day 75 · 编译器生成的构造函数](day-075-summary-compiler-generated-constructors.md)、[Day 76 · Object Destruction](day-076-object-destruction-raii-teardown.md)。  
-> **辅教材**：Dmitri Nesteruk, *Design Patterns in Modern C++*；结合仓库 `patterns/ownership-and-smart-pointers.md` 中的 ownership/lifetime 决策。  
-> **课程边界**：本课讨论类的 copy assignment / move assignment 及其资源语义；不提前进入 Chapter 15 的一般运算符重载，也不展开 Chapter 9 的后续类特性。
+> **一句话结论**：判断标准不是语法里有没有 `=`，而是左侧对象是否已经完成生命周期开始：。
 
-**今天要回答的问题：给一个已经存在的对象重新赋值时，旧状态由谁处理？新状态如何接管？如果对象拥有 DMA channel，普通的 memberwise assignment 是否安全？**
-
-**学习目标**：区分 copy construction 与 copy assignment；理解编译器生成的 copy assignment；掌握 `operator=` 的返回约定、自赋值安全与成员语义；判断何时删除赋值；理解 move assignment 对唯一资源的释放与转移；在无异常、固定容量的嵌入式代码中选择可预测的赋值策略。
-
-**60 分钟安排**：阅读 7 分钟 → 复习 4 分钟 → 概念 14 分钟 → C/C++ 对照 5 分钟 → 设计映射 6 分钟 → Embedded 场景 7 分钟 → 规范 4 分钟 → Lab/练习 9 分钟 → 常见坑 2 分钟 → 检查题 2 分钟。
-
----
-
-## ① 今日章节与建议阅读范围（7 分钟）
-
-**Chapter 8，p.288–293：Assignment Operators。** 先按本节讲解顺序阅读，再对照本课 Lab。完成本节后停止；下一章从 p.295 开始，不提前阅读 Chapter 9。
-
-阅读时重点标记：
-
-1. copy assignment 与 copy constructor 的触发条件差异；
-2. 编译器生成的 copy assignment 如何逐成员赋值；
-3. 为什么通常返回 `T&`，以及 `a = b = c` 的链式赋值如何工作；
-4. self-assignment 对资源类有什么影响；
-5. 哪些成员（例如 reference member、const member、`std::unique_ptr`）会限制或删除默认赋值；
-6. 资源所有者的赋值究竟是复制资源，还是转移资源。
-
-**与 Chapter 15 的边界**：本课的 `operator=(...)` 是类的 special member function。Chapter 15 的一般运算符重载会讨论更广泛的运算符语义；不要因为本课出现 `operator=` 就跳到 Chapter 15。
-
-## ② 昨日复习 3 问（4 分钟）
-
-承接 Day 77 的对象语义复盘：
-
-1. **生命周期**：`CallbackRegistration` 借用 `Transport` 时，为什么 `Transport` 应先声明、后销毁？
-2. **工程判断**：`Stop(timeout)` 可能失败，而 destructor 不能返回 `Status`；资源类的 assignment 是否也应该承担可能失败的硬件关闭流程？为什么？
-3. **代码细节**：`std::unique_ptr<T>` 的 copy assignment 为什么不可用？如果一个类包含 `unique_ptr`，默认 copy assignment 会发生什么？
-
-复习要点：owner/dependency 先构造后销毁；可失败关闭放在显式 API；`unique_ptr` 表达唯一所有权，因此默认 memberwise copy assignment 不成立，编译器会删除相应操作或使其不可用。
-
-## ③ 核心概念：Assignment Operators（14 分钟）
+## 核心概念与代码
 
 ### 1. Assignment 与 Construction 不同
 
@@ -167,7 +130,9 @@ DmaLease& operator=(DmaLease&& other) noexcept {
 
 若是同容量、无资源副作用的值类型，则可以使用 `noexcept` copy assignment。`noexcept` 必须由成员操作和实现保证，不能只为了消除 warning 而添加。
 
-## ④ C 写法 vs Modern C++（5 分钟）
+> **边界小注**：**真实变化轴**：Frame 内容需要按值替换；DMA channel 需要唯一 owner；底层 HAL 资源释放方式可能随平台变化。稳定边界不是一个复杂的对象工厂，而是“值可以复制，资源 owner 不可复制，只能明确转移”。
+
+## C vs Modern C++
 
 ### C：通过函数显式复制结构体
 
@@ -218,38 +183,13 @@ public:
 | 可测试性 | 需要测试每个资源配对路径 | 可静态检查 copy/move 能力，并测试转移后 owner 状态 |
 | 成本 | 固定 struct 复制成本明确 | `std::array` 仍是固定容量复制；动态成员可能分配或复制大量数据 |
 
-## ⑤ 设计模式映射：Value Semantics、RAII 与 Ownership Transfer（6 分钟）
+## 常见坑
 
-**真实变化轴**：Frame 内容需要按值替换；DMA channel 需要唯一 owner；底层 HAL 资源释放方式可能随平台变化。稳定边界不是一个复杂的对象工厂，而是“值可以复制，资源 owner 不可复制，只能明确转移”。
+1. **把 assignment 当成 construction**：`target = source` 不会重新构造 target；它调用目标对象的赋值语义，旧资源必须得到处理。
+2. **把 raw handle 的 memberwise copy 当成资源复制**：两个对象得到同一个 DMA channel id，析构时可能 double-release；唯一 owner 应删除 copy assignment。
+3. **在实时路径隐藏昂贵操作**：对动态容器赋值可能分配、复制大量数据或触发 allocator；ISR 中也不应执行不受控赋值。固定容量、明确成本，或使用有名字的异步更新 API。
 
-| 问题 | 选择 | 原因 |
-|---|---|---|
-| 固定容量 Frame 需要覆盖内容 | defaulted copy assignment | memberwise value assignment 正好符合语义 |
-| DMA channel 只有一个释放责任人 | delete copy + move assignment | 避免 double-release 与隐藏共享所有权 |
-| 赋值前需要跨平台释放 HAL 资源 | 小型 RAII Adapter | 隔离平台 API；不让业务类散布 `hal_release()` |
-| 运行期替换传输算法 | 只有出现真实变化轴才考虑 Strategy | 本课的赋值语义本身不需要 Strategy |
-
-**为什么不引入 Factory / Builder / Observer / State**：本课解决的是既有对象的状态替换与资源转移，不是对象创建、复杂状态机或事件订阅。为 `operator=` 包一层 Factory 不会修复资源泄漏；用 `shared_ptr` 共享 DMA channel 也会模糊唯一释放责任。
-
-**Ownership / Borrow / Lifetime**：
-
-- `FixedFrame` 拥有自己的 `std::array`，copy assignment 复制 payload；两个 Frame 之后独立修改。
-- `DmaLease` 是唯一 owner；copy assignment 删除，move assignment 转移 owner 身份。
-- `std::span` / raw pointer 如果出现在 Frame API 中，只表示 borrow view，不因赋值而延长底层 buffer lifetime。
-- 若资源绑定某个 RTOS task 或线程，move assignment 还必须遵守线程亲和性；不能因为语法允许移动就跨线程随意转移。
-
-设计检查顺序：
-
-```text
-需求变化 → 判断目标对象是否已存在
-→ 区分 value 与 resource owner
-→ 定义 copy / move / delete
-→ 确认旧资源处理与 source moved-from 状态
-→ 审查 self-assignment / self-move
-→ 检查 allocation、blocking、thread affinity 与 WCET
-```
-
-## ⑥ Embedded / System Design：Modem Frame 与 DMA Lease（7 分钟）
+## Embedded 边界与规范
 
 把 Modem TX 路径分成两类对象：
 
@@ -266,7 +206,7 @@ public:
 - **硬件可替换性**：Fake HAL 只记录 acquire/release，host test 即可验证 move assignment 是否释放旧 channel、是否把 source 清空。
 - **callback 生命周期**：若 DMA completion callback 持有 lease 的借用地址，必须保证 lease owner 在 callback 完成前存活；move owner 时还要同步更新 callback token/registration，不允许 callback 继续指向旧 owner 地址。
 
-## ⑦ 今日编码规范（4 分钟）
+### 编码规范
 
 ### MUST 1：值类型的赋值优先 `= default`
 
@@ -288,7 +228,7 @@ class BadDmaLease {
 
 错误：`device = new_config;` 内部偷偷关闭硬件、等待 ACK、申请内存。推荐 `TryConfigure(new_config, timeout)` 返回 Status；普通 `operator=` 只承担无歧义、可预测的值替换或资源转移。
 
-## ⑧ 可编译 Lab / 练习（9 分钟）
+## 可编译 Lab
 
 所有练习文件均为独立编译单元，包含自己的 `int main()`，并提供可观察输出。
 
@@ -335,13 +275,7 @@ expected after fix: active=0, releases=2
 
 建议实现：增加幂等 `Reset() noexcept`，在 `this != &other` 分支先调用 `Reset()`，再使用 `std::exchange` 接管资源。不要用 `shared_ptr` 掩盖资源唯一性。
 
-## ⑨ 3 个常见坑（2 分钟）
-
-1. **把 assignment 当成 construction**：`target = source` 不会重新构造 target；它调用目标对象的赋值语义，旧资源必须得到处理。
-2. **把 raw handle 的 memberwise copy 当成资源复制**：两个对象得到同一个 DMA channel id，析构时可能 double-release；唯一 owner 应删除 copy assignment。
-3. **在实时路径隐藏昂贵操作**：对动态容器赋值可能分配、复制大量数据或触发 allocator；ISR 中也不应执行不受控赋值。固定容量、明确成本，或使用有名字的异步更新 API。
-
-## ⑩ 检查题（2 分钟）
+## 自测与设计题
 
 ### 知识 / 代码检查
 
@@ -359,17 +293,3 @@ Modem TX service 有 `Frame`、`DmaLease`、`CallbackRegistration` 三个成员�
 - 赋值路径是否允许分配、阻塞或跨 task 转移？如何给出 WCET 与错误模型？
 
 **推荐判断**：Frame 保持值语义；DmaLease move-only；含 callback registration 与固定地址身份的 service 通常删除 copy/move assignment，使用显式 `Reconfigure()` / `Stop()` API。不要为“让所有类都能赋值”而引入共享所有权或复杂的 State/Observer 框架。
-
----
-
-## 本课完成标准
-
-- [ ] 能解释 copy constructor 与 copy assignment 的调用时机差异。
-- [ ] 能解释 `operator=` 返回 `T&` 的原因。
-- [ ] 能判断 defaulted copy assignment 是否符合成员语义。
-- [ ] 能识别 self-assignment、自移动与 raw handle 浅复制风险。
-- [ ] 能为唯一资源 owner 设计 move assignment，先处理目标旧资源，再转移 source。
-- [ ] 能解释为什么可能失败的设备重配置不应该隐藏在 `operator=`。
-- [ ] 主 Lab 与 Exercise 01 分别编译运行，并修复练习中的资源泄漏。
-
-**下一课**：Day 79 · Chapter 9 · *Mastering Classes and Objects*，从原书 p.295 的章节开头继续；生成前先核验该章实际首个小节标题，不根据猜测跳转。

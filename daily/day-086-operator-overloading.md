@@ -1,84 +1,118 @@
 # Day 86 · Operator Overloading：让语法糖保持类型语义
 
-> **主教材**：Marc Gregoire, Professional C++, Sixth Edition（C++23），Chapter 9 · Mastering Classes and Objects。  
-> **目标**：理解对象模型、类型边界与接口契约，并映射到 Embedded Systems。
+> **一句话结论**：掌握值类型运算符重载的最小惯用规则（成对定义 `+=` 与 `+`、用 C++20 `operator<=> = default` 自动生成比较），防止单位混淆并保持直觉契约。
 
-## ① 今日章节与阅读范围
+## 核心概念与代码
 
-阅读本节主题：Operator Overloading。建议先读原书，再逐项运行 Lab；严格按章节顺序推进。
+运算符重载的唯一正当理由是：**让代码读起来像数学或领域直觉，同时获得强类型安全**。
 
-## ② 昨日复习三问
+以 `ByteCount` 和 `Milliseconds` 为例，它们都是轻量值类型：
 
-1. 回顾上一课核心规则，并说明它如何影响今天的设计。
-2. 指出一个可能破坏 ownership、lifetime 或 error contract 的实现。
-3. 如何用编译器、测试或静态约束尽早发现该问题？
+- 用 `explicit constexpr` 构造函数阻止裸整数隐式混入（例如不能把 `Milliseconds` 和 `ByteCount` 相加）；
+- 成员 `operator+=` 就地修改并返回 `*this`；
+- 非成员 hidden friend `operator+` 按值接收 `lhs`，复用 `lhs += rhs` 后返回，保证左右操作数转换规则对称；
+- 直接写 `friend constexpr auto operator<=>(ByteCount, ByteCount) noexcept = default;` 由编译器合成全部 6 个比较运算符，零重复、零逻辑矛盾。
 
-## ③ 核心概念
+```cpp
+#include <compare>
+#include <cstddef>
 
-运算符重载提供自然语法，但不能改变优先级/结合性，也不能发明新运算符。复合赋值通常返回 T&；二元算术可由值参数副本调用 +=。
+class ByteCount {
+public:
+    explicit constexpr ByteCount(std::size_t n) noexcept : value_(n) {}
 
-## ④ C 写法 vs Modern C++
+    [[nodiscard]] constexpr std::size_t Value() const noexcept { return value_; }
 
-C struct 通常通过函数调用实现操作；C++ 可重载 +、==、<=>，但语义必须符合预期。
+    constexpr ByteCount& operator+=(ByteCount rhs) noexcept {
+        value_ += rhs.value_;
+        return *this;
+    }
 
-现代 C++ 的重点是把生命周期、访问权限、类型约束和错误模型写进接口。
+    friend constexpr ByteCount operator+(ByteCount lhs, ByteCount rhs) noexcept {
+        lhs += rhs;
+        return lhs;
+    }
 
-## ⑤ 设计模式映射与稳定边界
+    friend constexpr auto operator<=>(ByteCount, ByteCount) noexcept = default;
 
-优先确定真实变化轴、owner 和稳定契约。不要为了使用模式而增加间接层；有可替换变化点时才考虑 Strategy / Adapter。
+private:
+    std::size_t value_;
+};
+```
 
-## ⑥ Embedded / System Design 场景
+**阅读检查**：如果把 `operator+` 写成成员函数而不是 hidden friend，且未来某个类型允许隐式构造，`10 + x` 和 `x + 10` 的编译行为会有什么不同？
 
-ByteCount/Duration 适合值语义运算符；I2C transaction、DMA submit、设备重配置不应伪装成 + 或 =。
+> **边界小注**：**Value Object（值对象）**：无身份、可拷贝、不可混淆的度量单位（`ByteCount`、`Milliseconds`、`BaudRate`）是最适合运算符重载的对象。
 
-检查资源上界、最坏执行时间、并发/中断上下文、失败传播和 host test 可替代性。
+## C vs Modern C++
 
-## ⑦ 今日编码规范
+C 只能用裸 `unsigned` / `std::size_t` 传递超时与字节数，单位仅靠变量名后缀提醒，编译器无法阻止把毫秒和字节数直接相加：
 
-- MUST：接口明确表达所有权、生命周期和失败方式。
-- SHOULD：开启 -Wall -Wextra -Wconversion -Wpedantic。
-- MUST：外部输入先验证，再进入类型化业务逻辑。
+```cpp
+// C 风格：全是 size_t / unsigned，编译器放行单位混淆 bug
+unsigned timeout_ms = 100U;
+std::size_t frame_bytes = 32U;
+unsigned oops = timeout_ms + static_cast<unsigned>(frame_bytes); // 无意义但能编译
+```
 
-## ⑧ 可编译 Lab / 练习
+```cpp
+// Modern C++：强类型值 + constexpr 运算，零运行期开销拦截单位混用
+constexpr ByteCount total = ByteCount{8U} + ByteCount{24U};
+static_assert(total.Value() == 32U);
+constexpr bool fits = (total <= ByteCount{64U});
+// auto bad = ByteCount{8U} + Milliseconds{100U}; // 编译期直接报错
+```
 
-所有程序均为独立 C++23 源文件，包含自己的 main 函数。
+## 常见坑
+
+1. **只重载 `+` 不重载 `+=`（或二者行为不一致）**：破坏使用者对常规算术直觉的预期。
+2. **手写比较运算符导致全序违背**：例如 `<` 和 `>` 或 `==` 规则不一致，引发排序/查表 UB。
+3. **为非值语义的操作重载运算符**：如用 `uart + "AT"` 发送串口命令，掩盖了阻塞、错误返回与副作用。
+
+## Embedded 边界与规范
+
+- **零开销抽象（Zero-cost Abstraction）**：`ByteCount` 和 `Milliseconds` 仅包装单个标量，配合 `constexpr noexcept`，在 `-O2` 下生成的汇编指令与裸 `std::size_t` / `unsigned` 完全一致，零额外 RAM/Flash 成本。
+- **杜绝单位事故**：嵌入式驱动中常因把 `us` 当 `ms`、把 `bits` 当 `bytes` 导致超时或缓冲区溢出；用强类型 + 运算符重载在编译期消灭整类缺陷。
+- **溢出边界意识**：本课示例展示的是语法契约；在生产固件的算术运算中，若输入来自外部，还需明确是否使用饱和加（saturating add）或上界检查（checked add）。
+
+### 编码规范
+
+- **MUST**：单参数值类型构造函数默认标记 `explicit`，避免裸数字意外隐式参与运算符重载。
+- **SHOULD**：提供 `+` 时同时提供 `+=`，并让 hidden friend `operator+` 复用 `operator+=`，保证语义一致。
+- **SHOULD**：在 C++20/23 下优先使用 `friend constexpr auto operator<=>(T, T) noexcept = default;`，不要手写一套重复且易出错的 6 个比较运算符。
+
+## 可编译 Lab
+
+所有程序均为独立 C++23 源文件，包含自己的 `main` 函数。
 
 ### 主 Lab
 
 源码：[examples/day-086/main.cpp](../examples/day-086/main.cpp)
 
-~~~bash
+```bash
 g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-086/main.cpp -o day86
 ./day86
-~~~
+```
+
+观察重点：
+
+- `ByteCount{8U} + ByteCount{24U}` 在编译期完成并通过 `static_assert`；
+- `operator<=>(ByteCount, ByteCount) = default` 自动提供 `<=` 等全部比较运算符。
 
 ### Exercise 01
 
 源码：[examples/day-086/exercise-01.cpp](../examples/day-086/exercise-01.cpp)
 
-~~~bash
+```bash
 g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-086/exercise-01.cpp -o day86-ex01
 ./day86-ex01
-~~~
+```
 
-**练习任务**：扩展示例，覆盖边界条件，并说明类型契约、失败模型与测试策略。
+**练习任务**：对比 `exercise-01.cpp` 中手写 `operator==` / `<` / `>` 与主 Lab 使用 `operator<=> = default` 的代码量差异；把 `Milliseconds` 改为使用 `<compare>` 的 defaulted `operator<=>`，并验证 `timeout <= Milliseconds{200U}` 与 `timeout != Milliseconds{120U}` 自动可用。
 
-## ⑨ 三个常见坑
+## 自测与设计题
 
-1. **operator+ 不应隐藏 I/O 或阻塞。**
-2. **operator= 返回 void 会破坏链式赋值。**
-3. **比较运算符必须保持一致并处理 const。**
+1. 为什么二元 `operator+` 通常推荐写成 hidden friend（非成员友元）而不是普通成员函数？
+2. `friend constexpr auto operator<=>(ByteCount, ByteCount) noexcept = default;` 会自动为你启用哪些比较运算符？
 
-## ⑩ 检查题
-
-1. operator+= 为什么返回 T&？哪些设备操作不应伪装成运算符？
-2. 写出一个违反本课规则的代码例子，并说明失败方式。
-
-**设计题**：定义 ByteCount 与 PacketSize 的安全关系，防止不同单位混算。 请给出类型草图、ownership/lifetime、失败模型、并发约束和测试策略。
-
-## 本课完成标准
-
-- [ ] 能解释本课语言规则与类型边界。
-- [ ] 能指出至少一个错误设计及其失败方式。
-- [ ] 主 Lab 与 Exercise 01 独立编译运行。
-- [ ] 能映射到 Embedded 场景的资源、生命周期与并发约束。
+**设计题**：为一个固件通信层设计 `BufferCapacity` 与 `TimeoutMs` 两个强类型值对象，要求支持同单位相加、比较、编译期构造与 `static_assert` 校验，且禁止跨单位相加或从裸整数隐式转换。请给出类草图、溢出处理策略与测试点。

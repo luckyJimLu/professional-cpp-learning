@@ -1,32 +1,8 @@
 # Day 87 · Building Stable Interfaces：用 Interface / Implementation 分离稳定 API
 
-> **主教材**：Marc Gregoire, *Professional C++, Sixth Edition*（C++23），Chapter 9 · Mastering Classes and Objects。  
-> **辅教材**：Dmitri Nesteruk, *Design Patterns in Modern C++*；仓库 patterns/ 中的 Adapter、Bridge 相关边界与 ownership 资料。  
-> **学习目标**：把“调用者依赖什么”与“类内部如何实现”分开；理解 PImpl 的收益、成本和生命周期约束。  
-> **预计用时**：60 分钟。
+> **一句话结论**：一个类的 public API 不只是函数签名，还包括：。
 
-## ① 今日章节与建议阅读范围（约 8 分钟）
-
-**严格沿主教材顺序：**
-
-- Chapter 9 · Mastering Classes and Objects，整章范围 pp.295–355。
-- 今日小节：**Building Stable Interfaces**，紧接 Day 86 的 Operator Overloading。
-- 阅读重点：interface class 与 implementation class 的分离、隐藏实现细节、private implementation（PImpl）思路，以及本章 Summary。
-- 建议范围：从 **Building Stable Interfaces** 小节开始读到 Chapter 9 Summary；纸书页码以该小节实际起始页为准（位于本章末段，约 pp.350–355）。
-
-今天不提前进入 Chapter 10，也不把 PImpl 扩展成模板或继承专题。主教材讲的是如何写出稳定、可维护的类接口；PImpl 是本节重要的 C++ 工程实现手段。
-
-**60 分钟安排**：阅读 8 分钟 → 复习 5 分钟 → 概念与对照 18 分钟 → 模式和 Embedded 设计 14 分钟 → Lab / 修复练习 10 分钟 → 检查题 5 分钟。
-
-## ② 昨日复习 3 问（约 5 分钟）
-
-1. Day 86 中，为什么 operator+ 应表达值运算，而不应隐藏 UART 写入、锁等待或设备重配置？
-2. 对一个 ByteCount 值类型，为什么 operator+= 通常返回 ByteCount&，而 operator+ 通常返回新值？
-3. 如果两个参数分别表示毫秒和字节数，应该如何阻止调用者把它们误传到同一个 uint32_t 参数位置？
-
-**复习要点**：自然语法必须保持直观语义；值类型优先 value semantics；物理单位和调用契约尽量进入类型，而不是依赖注释。
-
-## ③ 核心概念：稳定接口与隐藏实现（约 10 分钟）
+## 核心概念与代码
 
 ### 3.1 Interface 是调用者依赖的契约
 
@@ -105,7 +81,9 @@ PImpl **不是 ABI 永久兼容的自动保证**。编译器、标准库、编�
 
 这只是本课的边界判断，不提前展开 Chapter 11 的 Modules 内容。
 
-## ④ C 写法 vs Modern C++（约 8 分钟）
+> **边界小注**：以 Modem Middleware 为例：
+
+## C vs Modern C++
 
 ### 4.1 C 的 opaque handle
 
@@ -152,50 +130,13 @@ class ModemController {
 
 结论不是“PImpl 一定更现代”。如果类很小、只在一个模块内部使用、没有 ABI 或编译隔离需求，直接私有成员往往更简单、更快。
 
-## ⑤ 设计模式映射：PImpl、Bridge 与 Adapter（约 7 分钟）
+## 常见坑
 
-### 5.1 真实变化轴是什么？
+1. **不完整类型与 unique_ptr**：把析构函数内联默认定义在头文件中，可能在 Impl 尚不完整时触发删除器实例化错误；析构和相关移动操作应放在实现文件。
+2. **PImpl 过度使用**：小型值类型、仅本模块内部使用的类，通常不值得多一次分配和指针间接访问；PImpl 是边界工具，不是类设计的默认模板。
+3. **误以为 PImpl 自动解决所有 ABI / 生命周期问题**：公共函数签名、基类、虚函数和工具链仍影响 ABI；borrowed transport、异步 callback、Stop 和析构顺序仍要单独设计。
 
-以 Modem Middleware 为例：
-
-- **稳定部分**：AT 命令 API、错误语义、timeout 单位和生命周期。
-- **变化部分**：内部队列、缓存、诊断字段、厂商 SDK、传输细节。
-- **稳定边界**：公共 ModemController API；必要时再抽出小型 IAtTransport。
-
-PImpl 是 C++ 常用的 **implementation-hiding idiom**。它与 Bridge 的“分离抽象与实现”有相似思想，但不要把 PImpl 和 GoF Bridge 当成完全相同的模式。
-
-### 5.2 什么时候还需要 Adapter？
-
-如果旧 C UART API 与上层 transport contract 不一致，可以使用 Adapter：
-
-~~~text
-ModemController
-      |
-  IAtTransport        <- 稳定协议
-      |
-  UartAdapter         <- 适配变化
-      |
-  Vendor UART / HAL   <- 平台实现
-~~~
-
-Adapter 解决“不兼容接口转换”；PImpl 解决“隐藏类内部表示和依赖”。二者可以同时存在，但不是必须一起出现。
-
-### 5.3 runtime polymorphism 还是 compile-time composition？
-
-- 固件构建时已经固定唯一 transport：直接组合具体类型，或用 template / concept 表达 compile-time variation。
-- 运行时确实需要在 UART、USB、TCP 之间切换，或需要统一 Fake 接口：小型 virtual interface 更合理。
-- PImpl 与多态是两个独立维度：PImpl 不要求 virtual；使用 virtual 也不要求 shared_ptr。
-
-**Ownership / borrow / lifetime：**
-
-- ModemController 拥有 Impl：unique_ptr。
-- Impl 可以借用 IAtTransport&：transport 由 composition root 拥有，必须比 controller 活得更久。
-- SendAt(std::string_view) 只在同步调用期间借用命令内容，不能把 view 保存到异步队列。
-- 若改成异步发送，必须复制到有界队列、转移拥有型消息，或使用明确的 pool handle；还要定义取消、回调注销和 in-flight drain。
-
-不要为了“解耦”给每个类都套一层 interface、factory、proxy 和 shared ownership。只有真实变化轴才值得建立边界。
-
-## ⑥ Embedded / System Design：Modem AT Middleware（约 7 分钟）
+## Embedded 边界与规范
 
 建议的对象关系：
 
@@ -228,7 +169,7 @@ flowchart TD
 
 Lab 用 FakeAtTransport 验证成功、timeout、断开和非法输入。生产实现只需提供同一 contract 的 UartAdapter，上层业务逻辑不需要知道厂商 SDK 类型。
 
-## ⑦ 今日编码规范（1–3 条）
+### 编码规范
 
 ### MUST 1：公共头文件只暴露稳定契约
 
@@ -299,7 +240,7 @@ class ModemController {
 - 必需依赖使用引用；string_view 仅作同步借用，不得跨异步边界保存。
 - 阻塞接口显式使用带单位的 timeout；可恢复失败使用明确 Status，不用 assert 代替。
 
-## ⑧ 可编译 Lab / 练习（约 10 分钟）
+## 可编译 Lab
 
 所有可修改代码均有独立 .cpp 和自己的 int main()，先运行观察，再重构。
 
@@ -345,13 +286,7 @@ g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-087/exercise-0
 
 **完成标准**：先能复现 starter 的错误行为，再让修复版独立编译运行；解释 PImpl owner、transport borrower、teardown 顺序和实时路径成本。
 
-## ⑨ 三个常见坑
-
-1. **不完整类型与 unique_ptr**：把析构函数内联默认定义在头文件中，可能在 Impl 尚不完整时触发删除器实例化错误；析构和相关移动操作应放在实现文件。
-2. **PImpl 过度使用**：小型值类型、仅本模块内部使用的类，通常不值得多一次分配和指针间接访问；PImpl 是边界工具，不是类设计的默认模板。
-3. **误以为 PImpl 自动解决所有 ABI / 生命周期问题**：公共函数签名、基类、虚函数和工具链仍影响 ABI；borrowed transport、异步 callback、Stop 和析构顺序仍要单独设计。
-
-## ⑩ 检查题
+## 自测与设计题
 
 ### 知识 / 代码检查
 

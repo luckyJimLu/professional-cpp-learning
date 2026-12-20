@@ -1,58 +1,8 @@
 # Day 42 · 用抽象支撑复用
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：平台 adapter 再处理 UART/HAL/Linux 细节。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `constexpr` | **C++11** | C++14 放宽函数体限制；C++20 继续扩展可用于常量求值的操作。声明不保证每次调用都在编译期执行。 |
-| `nullptr` | **C++11** | 空指针字面量；不要与整数 0 的类型混为一谈。 |
-| `enum class` | **C++11** | 有作用域枚举。 |
-| `override` / `final` | **C++11** | 用于虚函数覆盖检查、限制覆盖或继承。 |
-| `[[nodiscard]]` | **C++17** | 带说明字符串的形式从 C++20 起可用。 |
-| Concepts / `requires` / `<concepts>` | **C++20** | 语言约束与标准库概念；`std::concepts` 不是标准命名空间。 |
-| `<cstdint>` 固定宽度整数 | **C++11** | 精确宽度类型仅在实现提供对应整数类型时存在。 |
-| `std::array` | **C++11** | 固定大小容器。 |
-| `std::chrono` | **C++11** | 如 duration、time_point、steady_clock；不是所有 chrono 后增 API 都属于 C++11。 |
-| chrono 时长字面量 | **C++14** | 如 `100ms`；需要相应头文件与 `std::chrono_literals`。 |
-| `std::span` | **C++20** | 连续序列的非拥有视图；不自动延长底层对象生命周期。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-先只保留发送字节这一需求，不把 UART 的所有能力都放进抽象。小接口更容易替换，也更容易设计可控测试。
-
-**前置检查：** 先能解释 [Day 22](day-022-abstraction-stable-interface.md)、[Day 30](day-030-composition-object-responsibilities.md)、[Day 33](day-033-polymorphism-virtual-interfaces.md)、[Day 41](day-041-reuse-contracts-components.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 6 · **Designing for Reuse**，今天进入 **Use Abstraction**。
-
-建议阅读本节，重点观察教材如何把 abstraction 与 reuse 联系起来：调用者应该依赖“能做什么”的稳定接口，而不是“具体怎样做”的实现细节。今天把这一原则落到 Embedded/Modem 场景：协议层不应该知道 UART 寄存器、DMA channel、RTOS queue 或 Linux fd。
-
-今日目标：
-
-- 区分 interface 与 implementation；
-- 识别 abstraction leakage；
-- 用小 contract 隔离平台变化；
-- 理解 abstraction 不等于“到处加 virtual”；
-- 保持 ownership、timeout、buffer 边界显式。
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. 为什么 reusable component 不应该直接访问 `g_uart` 之类可写全局状态？
-2. `PacketSender(IByteSink&)` 中引用表达了什么 lifetime/ownership 意图？
-3. 为什么“功能最全接口”往往比最小稳定 contract 更难复用？
-
-## ③ 核心概念（12 分钟）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -66,7 +16,7 @@
 3. 分别发送相同命令。
 4. 比较状态和记录。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 ### Abstraction 隔离变化
 
@@ -132,7 +82,7 @@ virtual Status Write(std::span<const std::uint8_t> data, std::chrono::millisecon
 
 如果变化发生在编译期，也可以用 template/concept；如果只是一个拥有固定成员的对象，也可以直接 composition。关键问题是：**公共边界是否隐藏了不该泄漏的实现决策。**
 
-## ④ C 写法 vs Modern C++（8 分钟）
+## C vs Modern C++
 
 C 中常用 function table 隔离实现：
 
@@ -160,7 +110,13 @@ Status Write(std::span<const std::uint8_t> data, std::chrono::milliseconds timeo
 
 Modern C++ 的价值不是把 C function pointer 全部换成 virtual，而是让 contract 更难误用。
 
-## ⑤ 今日编码规范（8 分钟）
+## 常见坑
+
+1. **接口存在就等于 abstraction 做好了**：接口若暴露 DMA/fd/RTOS handle，仍然是 implementation leakage。
+2. **为了抽象而抽象**：只有一个稳定实现且没有变化边界时，不必机械增加 virtual 层。
+3. **隐藏 ownership**：抽象可以隐藏实现，但不能隐藏谁拥有资源、borrow 活多久。
+
+## Embedded 边界与规范
 
 ### MUST：公共 abstraction 不泄漏平台句柄
 
@@ -215,7 +171,7 @@ public:
 
 推荐：只保留调用者真正稳定需要的能力；平台配置留给 concrete adapter 的构造/config。
 
-## ⑥ 可编译实验 / 练习（15 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -262,18 +218,12 @@ public:
 5. 使用统一 `Status`，不把错误压缩成 `bool`；
 6. 明确 sink 是 required borrow。
 
-## ⑦ 3 个常见坑（3 分钟）
-
-1. **接口存在就等于 abstraction 做好了**：接口若暴露 DMA/fd/RTOS handle，仍然是 implementation leakage。
-2. **为了抽象而抽象**：只有一个稳定实现且没有变化边界时，不必机械增加 virtual 层。
-3. **隐藏 ownership**：抽象可以隐藏实现，但不能隐藏谁拥有资源、borrow 活多久。
-
-## ⑧ 检查题（4 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 抽象接口越大，复用场景就越多吗？
 
 <details>
@@ -314,7 +264,3 @@ public:
 - [ ] 是否把 `volatile` 错当同步机制
 - [ ] 是否存在 magic number
 - [ ] 空 buffer、0 timeout、最大长度等边界是否测试
-
-## 下一步
-
-Day 43 继续 Chapter 6 · **Structure Your Code for Optimal Reuse**，学习如何通过职责拆分与依赖方向让 reusable component 保持可组合。

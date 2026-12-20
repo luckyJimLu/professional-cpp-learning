@@ -1,20 +1,8 @@
 # Day 65 · Optional Lifetime / Fixed Pool：先用标准 RAII 表达“有或无”，再决定是否需要手写 Pool
 
-> **主教材主线**：Chapter 7 · Memory Management。承接 Day 64 的 storage/object lifetime 分离，今天收束显式对象复用：比较手工 placement lifetime、`std::optional<T>`、固定容量 pool 与长期存活 value object。设计模式仅作为工程辅线。
+> **一句话结论**：`optional<T>` 自己拥有内联 storage；`emplace()` 开始其中 `T` 的 lifetime，`reset()` 结束 lifetime。
 
-## ① 今日章节与建议阅读范围（5 分钟）
-
-继续 Chapter 7 中对象构造/销毁、动态内存管理与资源所有权相关内容。阅读时重点问：是否真的需要 raw storage？对象只是“当前存在/不存在”时，标准 RAII wrapper 能否直接表达 lifetime？
-
-建议阅读顺序：对象 lifetime 与析构 → placement construction 回顾 → 标准 RAII/value 方案比较。今天不把 Object Pool 当目标，而把它当需要证明合理性的优化。
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. storage 仍存在时，`destroy_at()` 后旧 `T*` 为什么不能自动代表新对象？
-2. pool owns storage、lease owns occupancy、业务 borrow `T&`，三者 lifetime 应如何排序？
-3. 对象数量固定且贯穿系统生命周期时，为什么 `std::array<T,N>` 通常比 Object Pool 更稳定？
-
-## ③ 核心概念与工程场景（24 分钟，含进阶选读）
+## 核心概念与代码
 
 ### `std::optional<T>` 是一个重要的 lifetime 工具
 
@@ -57,7 +45,7 @@ Modem middleware 同时最多 4 个 AT transaction：task context 从固定 pool
 
 实时审计：ISR 不做 pool 扫描/复杂析构；N 必须有明确上界；Acquire 的最坏扫描次数是 N；多线程访问明确锁或单 owner task；timeout 使用带单位类型；错误模型不能只用含糊 `bool`；若外部 handle 跨 reuse，加入 generation 或更强 lease contract。
 
-## ④ C 写法 vs Modern C++（7 分钟）
+## C vs Modern C++
 
 传统 C 常见 `uint8_t storage[N][SIZE]` + used bitmap + init/deinit；类型、对齐、构造/析构协议都靠约定。
 
@@ -69,7 +57,13 @@ std::array<std::optional<Transaction>, 4> slots;
 
 而不是直接手写 raw storage。类型安全、自动析构、测试性更好，内存上界仍然静态可知。只有 allocator/layout/DMA/特殊地址等要求超出标准 wrapper 能力时，才下沉到显式 storage 管理。
 
-## ⑤ 今日编码规范（6 分钟）
+## 常见坑
+
+1. **把 `optional` 当 pointer**：它表达值是否存在并拥有该值，不是 non-owning borrow。
+2. **没有 heap 就等于实时安全**：线性扫描、锁、析构、callback teardown 仍可能破坏 WCET。
+3. **Pool Pattern 滥用**：长期固定对象使用 pool 只会制造 occupancy、stale handle 和 teardown 状态。
+
+## Embedded 边界与规范
 
 ### MUST：能用标准 value/RAII wrapper 表达 lifetime 时，不手写 raw storage 状态机
 
@@ -87,7 +81,7 @@ std::array<std::optional<Transaction>, 4> slots;
 
 禁止隐式 heap fallback。`N`、Acquire 最坏成本、exhaustion 结果和 teardown 顺序都应可测试。
 
-## ⑥ 可编译实验（7 分钟）
+## 可编译 Lab
 
 ### 主 Lab：用 `optional` 封装单槽对象 lifetime
 
@@ -118,22 +112,8 @@ Starter 可正常运行，但 `Acquire()` 返回裸 `Command*`；release/reuse �
 5. 若采用 lease，明确 destructor 是否自动归还以及 pool 必须比 lease 活得更久；
 6. 解释为什么这里不需要 `shared_ptr`、Factory 或 Observer。
 
-## ⑦ 常见坑（2 分钟）
-
-1. **把 `optional` 当 pointer**：它表达值是否存在并拥有该值，不是 non-owning borrow。
-2. **没有 heap 就等于实时安全**：线性扫描、锁、析构、callback teardown 仍可能破坏 WCET。
-3. **Pool Pattern 滥用**：长期固定对象使用 pool 只会制造 occupancy、stale handle 和 teardown 状态。
-
-## ⑧ 检查题（2 分钟）
+## 自测与设计题
 
 1. `optional<T>::reset()` 后，之前取得的 `T&` 是否还能使用？为什么？
 2. `array<optional<T>,4>` 相比手写 raw storage，哪些 lifetime invariant 已由标准库承担？
 3. **设计题**：RTOS 中有 4 个固定 UART channel，系统启动时创建、关机时销毁；另有最多 8 个短生命周期 modem request。分别选择 value composition、optional、Object Pool 或其他方案。说明变化轴、稳定边界、owner/borrow/lifetime、callback teardown、RAM/WCET，并指出哪些 Pattern 不应该使用。
-
----
-
-## 今日结论
-
-**先选择最简单、能正确表达 lifetime 的标准 RAII/value 类型，再考虑手写对象池。Pool 的价值是 bounded reuse，不是“看起来更底层”；它必须用额外的 occupancy、stale-handle、并发与 WCET 证明来支付复杂度成本。**
-
-下一课继续 Chapter 7，完成 Memory Management 的工程化收束：把 ownership、RAII、smart pointer、PMR、object lifetime 与 bounded allocation 汇总成一套资源边界决策树。

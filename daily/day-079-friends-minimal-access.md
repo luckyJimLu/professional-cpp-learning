@@ -1,43 +1,8 @@
 # Day 79 · Friends：受控访问与最小信任边界
 
-> **日期**：2026-11-12（暂停期间补课）  
-> **主教材**：Marc Gregoire, *Professional C++, Sixth Edition*（C++23），Chapter 9 · *Mastering Classes and Objects*，从 **Friends** 小节开始。Chapter 9 页码为 p.295–355。  
-> **前置课程**：[Day 78 · Assignment Operators](day-078-assignment-operators.md)、[Day 67 · Class Encapsulation](day-067-class-encapsulation-member-functions.md)。  
-> **辅教材**：Dmitri Nesteruk, *Design Patterns in Modern C++*；仓库中的 ownership/lifetime 与稳定接口专题。  
-> **课程边界**：今天只学习 friend function / friend class 的访问权限语义与设计边界；不提前跳到 Chapter 15 的一般运算符重载。
+> **一句话结论**：IsValidFrame 不是 ModemFrame 的成员函数：它没有隐式 this，调用时也不是 frame.IsValidFrame()。
 
-**今天要回答的问题：当一个外部函数确实需要读取类的内部状态时，应该开放 public getter、提供成员 API，还是授予 friend 权限？如何避免 friend 变成绕过封装的后门？**
-
-**60 分钟安排**：阅读 7 分钟 → 复习 4 分钟 → 概念 14 分钟 → C/C++ 对照 5 分钟 → 设计映射 6 分钟 → Embedded 场景 7 分钟 → 规范 4 分钟 → Lab/练习 9 分钟 → 常见坑 2 分钟 → 检查题 2 分钟。
-
----
-
-## ① 今日章节与建议阅读范围（7 分钟）
-
-**Chapter 9，Friends 小节**。从本章开头读到 friend functions / friend classes 的定义、声明位置与访问规则；完成本课后暂停，不提前阅读后续 Dynamic Memory Allocation in Objects。
-
-本章主题顺序由原书目录确认：Friends → Dynamic Memory Allocation in Objects → More About Member Functions → constexpr and consteval → Different Kinds of Data Members → Nested Classes → Enumerations Inside Classes → Operator Overloading → Building Stable Interfaces。章节范围为 p.295–355。  
-参考目录：[O’Reilly · Professional C++, 6th Edition, Chapter 9](https://www.oreilly.com/library/view/professional-c-6th/9781394193172/c09.xhtml)。
-
-阅读时重点标记：
-
-1. friend function 不是成员函数，但可以访问类的 private / protected 成员；
-2. friend 声明可以出现在 class 的任意访问区，但它本身不是 public member；
-3. friend class 会把访问权限授予该类的所有成员函数，权限范围明显更大；
-4. friendship 不是继承关系，不自动传递，也不具有对称性；
-5. friend 应用于紧密协作的边界，而不是替代 public API 或打破封装。
-
-## ② 昨日复习 3 问（4 分钟）
-
-承接 Day 78 的 assignment / ownership 主题：
-
-1. **语义**：copy assignment 与 copy construction 的根本区别是什么？
-2. **资源边界**：为什么 DmaLease 这种唯一资源 owner 通常应删除 copy assignment？
-3. **工程判断**：如果设备重配置可能超时，为什么更适合 TryConfigure(config, timeout)，而不是隐藏在 operator= 中？
-
-复习要点：赋值目标已经存在；唯一资源不能被 memberwise copy 成两个 owner；可能失败或阻塞的操作应使用具名 API 并显式传播状态。
-
-## ③ 核心概念：Friends（14 分钟）
+## 核心概念与代码
 
 ### 1. Friend function 是非成员函数，但拥有特定访问权限
 
@@ -111,7 +76,9 @@ Friend 不是继承、不是组合，也不是“成为朋友后双方互相开�
 
 不要因为“getter 多一次函数调用”就默认使用 friend。优化应由编译器优化、性能测量与接口需求共同决定。小型 getter 通常可以内联；friend 本身不保证更快，也不自动减少拷贝。
 
-## ④ C 写法 vs Modern C++（5 分钟）
+> **边界小注**：**真实变化轴**：帧格式与校验规则可能变化；硬件传输层也可能变化。今天不需要引入复杂 Pattern，关键是把“稳定业务接口”与“内部表示访问”区分开。
+
+## C vs Modern C++
 
 ### C：结构体字段通常直接暴露
 
@@ -154,39 +121,13 @@ private:
 | 依赖范围 | include struct 定义后可依赖布局 | friend 依赖内部表示，但授权范围明确 |
 | 演进成本 | 字段改动可能影响所有调用方 | 可保持 public contract，局部调整实现 |
 
-## ⑤ 设计模式映射：最小授权、Adapter 与稳定边界（6 分钟）
+## 常见坑
 
-**真实变化轴**：帧格式与校验规则可能变化；硬件传输层也可能变化。今天不需要引入复杂 Pattern，关键是把“稳定业务接口”与“内部表示访问”区分开。
+1. **把 friend 当成成员函数**：friend function 没有隐式 this，调用方式与普通非成员函数相同。
+2. **把 friendship 当成双向/传递授权**：权限不会自动传递、继承或反向授予。
+3. **friend class 授权过宽**：一个诊断类获得所有 private 权限后，可能无意中修改不变量或释放资源。
 
-| 场景 | 推荐方式 | 判断 |
-|---|---|---|
-| 普通业务调用读取长度 | public const getter | 稳定 API |
-| 一个非成员校验算法必须检查多个内部字段 | 单个 friend function | 最小授权 |
-| 多个紧密协作操作需要访问表示 | friend class（谨慎） | 授权面较大 |
-| 不同 HAL 的寄存器/帧布局不同 | Adapter / HAL boundary | 不要用 friend 把硬件细节扩散到业务层 |
-| 多个 friend 才能完成一个简单操作 | 重新审视类职责 | 可能是边界设计问题 |
-
-**为什么不引入 Observer / Strategy / Factory**：本课讨论访问权限，不存在需要运行时替换算法或订阅事件的证据。为了“使用设计模式”而添加接口层，只会增加间接层。
-
-**Ownership / Borrow / Lifetime**：
-
-- friend 不改变对象所有权，也不延长任何对象生命周期。
-- 以 const ModemFrame& 接收参数表示借用；函数不得保存引用供调用结束后使用。
-- friend function 若启动异步任务，不能把传入引用直接捕获到异步 callback；必须建立明确 owner 或复制必要值。
-- 不要让 friend 访问裸句柄后自行释放资源；资源释放仍应由 RAII owner 负责。
-
-设计检查顺序：
-
-~~~text
-调用方需要什么能力？
-→ public API 是否足够？
-→ 是否必须访问内部表示？
-→ 授权给一个函数还是整个类？
-→ friend 是否引入表示依赖？
-→ 是否涉及异步借用、资源释放或线程边界？
-~~~
-
-## ⑥ Embedded / System Design：Modem Frame 校验（7 分钟）
+## Embedded 边界与规范
 
 设 Modem middleware 接收 AT command frame。帧对象内部维护固定 payload 和 length，要求 length <= capacity。
 
@@ -199,7 +140,7 @@ private:
 - **错误模型**：校验返回 bool 适合单一有效性判断；若需要区分长度错误、CRC 错误、版本错误，应返回 enum class 状态。
 - **可测试性**：host test 通过公开写入 API 构造输入，再调用 friend 校验函数，不需要暴露 private 字段给测试框架。
 
-## ⑦ 今日编码规范（4 分钟）
+### 编码规范
 
 ### MUST 1：优先授予单个 friend function
 
@@ -216,7 +157,7 @@ private:
 错误：friend function 把 const Frame& 捕获到延迟执行的 lambda。  
 推荐：复制必要的固定容量值，或传递有明确生命周期管理的 owner/token。
 
-## ⑧ 可编译 Lab / 练习（9 分钟）
+## 可编译 Lab
 
 所有代码均为独立 C++23 程序，包含自己的 int main()。
 
@@ -263,13 +204,7 @@ after=0 length=5
 4. 保持 Packet 的 public API 负责维护 length <= capacity。
 5. 再次运行，校验始终为 true，且外部诊断代码无法直接修改私有状态。
 
-## ⑨ 3 个常见坑（2 分钟）
-
-1. **把 friend 当成成员函数**：friend function 没有隐式 this，调用方式与普通非成员函数相同。
-2. **把 friendship 当成双向/传递授权**：权限不会自动传递、继承或反向授予。
-3. **friend class 授权过宽**：一个诊断类获得所有 private 权限后，可能无意中修改不变量或释放资源。
-
-## ⑩ 检查题（2 分钟）
+## 自测与设计题
 
 ### 知识 / 代码检查
 
@@ -287,16 +222,3 @@ Modem middleware 中有 Frame、FrameValidator 和 UartTransport：
 请决定应使用 public getter、单个 friend function 还是 friend class。说明谁拥有 Frame、Validator 是否可以保存引用、Transport 是否应该访问 private 字段，以及如何避免 callback dangling reference。
 
 **推荐判断**：先让 Frame 自己维护不变量；Validator 若确实需要组合读取内部表示，可使用单个窄范围 friend function；Transport 不应获得业务对象的私有访问权。异步路径必须传递拥有数据的对象或安全 token，而不是保存短期借用引用。
-
----
-
-## 本课完成标准
-
-- [ ] 能区分成员函数、普通非成员函数与 friend function。
-- [ ] 能解释 friendship 不传递、不对称、不继承。
-- [ ] 能比较 friend function 与 friend class 的授权范围。
-- [ ] 能判断 public API 是否足够，避免不必要的 friend。
-- [ ] 能解释 friend 不改变 ownership / lifetime / thread safety。
-- [ ] 主 Lab 与 Exercise 01 分别编译运行，并将过宽授权重构为窄范围 friend。
-
-**下一课**：Day 80 · Chapter 9 · *Dynamic Memory Allocation in Objects*，继续严格按原书章节顺序。

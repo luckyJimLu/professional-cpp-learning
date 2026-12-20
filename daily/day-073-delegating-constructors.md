@@ -1,56 +1,8 @@
 # Day 73 · Delegating Constructors：让所有构造入口汇聚到同一条不变量路径
 
-> **日期**：2026-11-06  
-> **主教材**：Marc Gregoire, *Professional C++, Sixth Edition*（C++23），Chapter 8 · *Gaining Proficiency with Classes and Objects*。  
-> **今日阅读**：p.283，*Delegating Constructors*。只学习构造函数委托；下一小节 *Converting Constructors and Explicit Constructors* 留到下一课 p.284。  
-> **辅教材**：Dmitri Nesteruk, *Design Patterns in Modern C++*。本日不套用 GoF 模式，重点是构造入口收敛、类不变量与组合。  
-> **前置课程**：[Day 70 · Constructor Initializer Lists and Member Initialization Order](day-070-constructor-initializer-list-member-order.md)、[Day 71 · Copy Constructors and Value Semantics](day-071-copy-constructors-value-semantics.md)、[Day 72 · Initializer-List Constructors](day-072-initializer-list-constructors.md)。
+> **一句话结论**：假设 UartConfig 有四种创建方式：默认配置、只指定 baud rate、指定 baud rate 与 parity、指定所有字段。
 
-**今天只解决一个问题：一个类有多个构造入口时，怎样保证每条入口都建立完全相同的类不变量，而不复制一套容易逐渐漂移的初始化代码？**
-
-**学习目标**
-
-- 能写出 default / convenience constructor 委托给 canonical constructor 的代码。
-- 能解释委托目标、成员初始化与构造函数体的执行顺序。
-- 能区分 delegating constructor、constructor initializer list 与普通构造函数体内的临时对象构造。
-- 能判断什么时候用委托构造，什么时候应使用命名工厂、Options 值对象或显式初始化阶段。
-- 能把构造期的纯初始化与 Embedded 硬件启动、RTOS 注册、回调安装等有失败/副作用的操作分开。
-
-**60 分钟安排**：阅读 7 分钟 → 昨日复习 4 分钟 → 核心概念 14 分钟 → C/C++ 对照 5 分钟 → 设计映射 6 分钟 → Embedded 场景 7 分钟 → 规范 5 分钟 → Lab/练习 9 分钟 → 常见坑 2 分钟 → 检查题 1 分钟。
-
----
-
-## ① 今日章节与建议阅读范围（7 分钟）
-
-**Chapter 8，p.283：Delegating Constructors。**
-
-阅读时重点标注：
-
-1. 一个构造函数如何通过 mem-initializer 调用同一个类的另一个构造函数；
-2. 哪个构造函数真正初始化 base/member；
-3. 委托构造函数体与目标构造函数体的先后顺序；
-4. 多个 convenience constructors 如何委托给一个 canonical constructor；
-5. 构造函数委托与成员初始化列表、普通函数调用之间的差别。
-
-**今天不提前学习 p.284 的 Converting Constructors and Explicit Constructors。** 也不扩展到继承构造函数；它们属于后续主题。
-
-概念边界：
-
-- **constructor initializer list / ctor-initializer**：构造函数冒号后初始化 base/member 的语法，Day 70 已学习。
-- **delegating constructor**：其 mem-initializer 指向同一类的另一个构造函数；它把初始化工作委托出去。
-- **canonical constructor**：本课程使用的工程术语，指集中建立类不变量、真正初始化成员的主构造函数；它不是 C++ 标准中的特殊语法类别。
-
-## ② 昨日复习 3 问（4 分钟）
-
-承接 Day 72：
-
-1. **核心机制**：为什么 ByteFrame 的花括号初始化可能调用 std::initializer_list 构造函数，而不是 (count, fill) 构造函数？
-2. **工程判断**：一个构造函数收到 std::initializer_list 后，如果对象要长期保存这些元素，应该保存列表视图，还是复制到自己的 owner 成员？为什么？
-3. **代码细节**：std::initializer_list 的元素为什么不能被常见 move constructor 正常移动？它的 backing array 生命周期由谁保证？
-
-复习检查点：花括号重载优先级可能改变 API 语义；initializer-list 是只读借用视图；长期保存 payload 必须建立自己的 owner。
-
-## ③ 核心概念：Delegating Constructors（14 分钟）
+## 核心概念与代码
 
 ### 1. 多个构造入口容易让不变量漂移
 
@@ -145,7 +97,9 @@ UartConfig() noexcept {
 
 默认成员初始化器仍然遵循目标构造函数的规则：目标构造函数显式初始化某个成员时，使用它给出的值；目标构造函数没有显式初始化该成员时，才会使用该成员的默认成员初始化器（若存在）。因此要把“默认值在哪里定义”作为一项明确的类设计决策，不要在多个构造函数中重复写一套默认值。
 
-## ④ C 写法 vs Modern C++（5 分钟）
+> **边界小注**：变化轴是**调用者提供多少配置参数**：有时使用默认配置，有时覆盖 baud rate，有时还覆盖 parity/stop bits。稳定边界是 UartConfig 的字段语义、默认值和有效状态。
+
+## C vs Modern C++
 
 ### C：用公共初始化函数复用逻辑
 
@@ -193,43 +147,13 @@ C++ 的 delegating constructor 把“某个构造入口依赖另一个构造入�
 
 **结论：**C++ 的优势不是“少写几行”，而是把对象有效状态的建立纳入语言的对象生命周期模型。C 项目也可以通过公共初始化函数做到相似的工程收敛，但必须更严格地管理调用协议。
 
-## ⑤ 设计模式映射：不需要 GoF Pattern，先建立唯一初始化路径（6 分钟）
+## 常见坑
 
-### 真实变化轴与稳定边界
+1. **把委托写在函数体里**：UartConfig(args); 只会创建临时对象，不会初始化当前对象；必须写在 mem-initializer 中。
+2. **委托构造函数同时初始化成员**：UartConfig() : UartConfig(...), baud_rate_(...) {} 不合法；委托构造函数只能指定委托目标，成员初始化归目标构造函数负责。
+3. **把副作用塞进 canonical constructor**：一旦完整构造函数启动硬件/线程/回调，所有 convenience constructors 都继承这些失败与实时成本；配置初始化和设备启动必须分开。
 
-变化轴是**调用者提供多少配置参数**：有时使用默认配置，有时覆盖 baud rate，有时还覆盖 parity/stop bits。稳定边界是 UartConfig 的字段语义、默认值和有效状态。
-
-### Pattern 决策
-
-- **不使用 Factory Method**：没有运行时需要替换的产品层次，也没有一组平台工厂需要隔离。
-- **不使用 Builder**：配置只有少量字段，构造入口清晰；引入逐步构建对象只会增加中间状态和 API 面积。
-- **不使用 Template Method**：没有一组算法步骤需要由派生类覆盖。
-- **使用 Composition / Value Semantics**：UartConfig 由 baud rate、parity、stop bits 等值成员组成；配置对象没有隐式 owner，也不需要 shared_ptr。
-- **使用 delegating constructors**：它是语言机制，用来复用同一类的初始化路径，不是 GoF Pattern。
-
-如果未来出现“UART、USB、Socket 三种 runtime transport 可替换”，那是独立变化轴，应该在 composition root 选择具体 Adapter/Strategy 并显式注入；不要把这个未来需求塞进今天的构造函数委托里。
-
-### Ownership / Borrow / Lifetime
-
-- 本日 UartConfig 是小型值对象，字段由对象自己拥有；复制配置只复制值，不共享资源。
-- 委托构造不改变成员的 ownership 语义：目标构造函数里初始化 unique_ptr 仍表示独占拥有，初始化引用仍表示 borrow。
-- required dependency 用引用表达，并确保被借用对象活得比 borrower 更久；不能为了消除重复初始化而把引用改成 shared_ptr。
-- 如果构造函数要保存 callback，必须另行定义 callback target 的 owner、注册者、注销时机、in-flight callback drain 和线程上下文。构造委托不会解决 dangling callback。
-
-### 设计流程
-
-~~~text
-需求变化（构造参数多少不同）
-  -> 识别变化轴（默认值 / 局部覆盖 / 完整配置）
-  -> 寻找稳定边界（同一组成员不变量）
-  -> 选择 C++ 机制（delegating constructor）
-  -> 判断是否需要 Pattern（本例不需要）
-  -> 设计 ownership / borrow / lifetime
-  -> 检查 Embedded 副作用与实时上界
-  -> Code Review：是否只有一条 canonical initialization path
-~~~
-
-## ⑥ Embedded / System Design 场景：Modem 配置与启动生命周期（7 分钟）
+## Embedded 边界与规范
 
 ### 配置构造与设备启动必须分开
 
@@ -266,7 +190,7 @@ private:
 - **ISR / volatile**：构造函数不是同步原语；共享状态必须使用明确的锁/原子/临界区策略，volatile 不能代替线程同步。
 - **可测试性**：Host 测试注入 Fake IUart，构造阶段只验证依赖绑定；Start/Stop 单独测试成功、超时、部分启动失败和重复调用。
 
-## ⑦ 今日编码规范（5 分钟）
+### 编码规范
 
 ### MUST 1：所有 convenience constructors 应委托给唯一的 canonical constructor
 
@@ -309,7 +233,7 @@ ModemConfig(std::uint32_t baud_rate, std::uint32_t timeout_ms,
 
 **推荐写法：**对可枚举的硬件选项使用 enum class；单参数构造函数默认 explicit；时间使用 std::chrono::duration 或带单位的类型/名称。不要让委托构造掩盖参数语义。
 
-## ⑧ 可编译 Lab / 练习（9 分钟）
+## 可编译 Lab
 
 所有文件都是独立编译单元，每个文件包含自己的 int main()；请分别编译，不要把两个源文件一起链接。
 
@@ -370,13 +294,7 @@ baud+timeout: baud=9600 timeout_ms=2000 retries=3
 expected default retries=3
 ~~~
 
-## ⑨ 3 个常见坑（2 分钟）
-
-1. **把委托写在函数体里**：UartConfig(args); 只会创建临时对象，不会初始化当前对象；必须写在 mem-initializer 中。
-2. **委托构造函数同时初始化成员**：UartConfig() : UartConfig(...), baud_rate_(...) {} 不合法；委托构造函数只能指定委托目标，成员初始化归目标构造函数负责。
-3. **把副作用塞进 canonical constructor**：一旦完整构造函数启动硬件/线程/回调，所有 convenience constructors 都继承这些失败与实时成本；配置初始化和设备启动必须分开。
-
-## ⑩ 检查题（1 分钟）
+## 自测与设计题
 
 ### 知识 / 代码检查
 

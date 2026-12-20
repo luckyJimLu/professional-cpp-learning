@@ -1,44 +1,8 @@
 # Day 75 · Summary of Compiler-Generated Constructors：让编译器生成的操作符合对象语义
 
-> **日期**：2026-11-08  
-> **主教材**：Marc Gregoire, *Professional C++, Sixth Edition*（C++23），Chapter 8 · *Gaining Proficiency with Classes and Objects*，p.285 · **Summary of Compiler-Generated Constructors**。  
-> **前置课程**：[Day 74 · Converting Constructors and Explicit Constructors](day-074-converting-constructors-explicit.md)。  
-> **辅教材**：Dmitri Nesteruk, *Design Patterns in Modern C++*；今天只借助 RAII、composition 与 Rule of Zero 的工程思想，不为了覆盖 GoF 模式而引入无关层次。
+> **一句话结论**：如果类没有任何 user-declared constructor，编译器会隐式声明一个 default constructor。
 
-**今天要回答的问题：编译器替一个类生成默认构造和复制构造时，究竟依据什么规则？这些默认行为是否真的符合类的资源语义？**
-
-**学习目标**：识别隐式生成的默认构造函数和复制构造函数；理解 `= default` / `= delete`；区分“语法上可复制”和“语义上应该复制”；通过成员组合表达值语义或唯一资源所有权；使用 type traits 将能力约束固化为编译期检查。
-
-**60 分钟安排**：阅读 7 分钟 → 复习 4 分钟 → 概念 15 分钟 → C/C++ 对照 5 分钟 → 设计映射 6 分钟 → Embedded 场景 7 分钟 → 规范 4 分钟 → Lab/练习 9 分钟 → 常见坑 2 分钟 → 检查题 1 分钟。
-
----
-
-## ① 今日章节与建议阅读范围（7 分钟）
-
-**Chapter 8，p.285：Summary of Compiler-Generated Constructors。** 今天只围绕本小节梳理编译器生成的构造操作，不提前进入 p.286 的 *Object Destruction*，也不提前展开 p.288–291 的 assignment operator 专题。
-
-建议阅读时标记四件事：
-
-1. 什么情况下编译器会隐式声明 default constructor；
-2. 什么情况下编译器会隐式声明 copy constructor，以及 memberwise copy 的含义；
-3. 某个 base/member 不可默认构造或不可复制时，生成的操作会怎样；
-4. `= default` 与 `= delete` 如何把类作者的意图写进接口。
-
-**范围边界**：今天重点是 default constructor 与 copy constructor。Copy assignment 会在本章后续小节讨论；move constructor / move assignment 的完整规则留到 Chapter 9 的 Move Semantics 主线，不在今天提前展开。
-
-阅读时问自己：如果类里新增一个 `std::unique_ptr`、一个引用成员或一个 raw pointer，原先的默认构造和复制语义是否仍然正确？
-
-## ② 昨日复习 3 问（4 分钟）
-
-承接 Day 74：
-
-1. **核心机制**：`explicit Milliseconds(std::uint32_t)` 仍然允许 `Milliseconds{500U}` 吗？它阻止的是直接构造，还是隐式转换？
-2. **工程判断**：为什么 `Milliseconds` 与 `RetryCount` 应是不同类型，而不是两个 `using` alias？
-3. **代码细节**：`std::is_constructible_v<T, U>` 与 `std::is_convertible_v<U, T>` 分别检查什么？为什么两者不能互相替代？
-
-复习要点：`explicit` 不阻止 direct-init；强类型区分语义；`is_constructible` 检查直接构造表达式，`is_convertible` 检查隐式转换路径；两者都不负责运行期范围验证。
-
-## ③ 核心概念：Compiler-Generated Constructors（15 分钟）
+## 核心概念与代码
 
 ### 1. Default constructor：不是“每个类自动都有”
 
@@ -162,7 +126,9 @@ UnsafeConfig b{}; // value-initialization：本例 defaulted default constructor
 - 类型 trait 不能替代运行期边界测试，也不能证明 copy 不分配内存；例如复制 `std::string` 可能分配。
 - 不要对非 trivially-copyable 类型随意使用 `memcpy`；“复制构造可用”不等于“可按字节复制”。
 
-## ④ C 写法 vs Modern C++（5 分钟）
+> **边界小注**：**真实变化轴**不是“未来可能有多少种 DMA 实现”，而是对象代表的是**可独立复制的配置值**，还是**唯一的外部资源所有权**。
+
+## C vs Modern C++
 
 ### C：结构体赋值复制的是成员值，指针成员仍然只是地址
 
@@ -214,40 +180,13 @@ private:
 | 扩展性 | 新增字段时需审查所有复制函数 | memberwise value copy 自动包含新成员；owner 成员可传播不可复制语义 |
 | 成本 | 简单、显式，但约定容易漂移 | 编译期规则更强；值复制成本仍与成员大小相关 |
 
-## ⑤ 设计模式映射：Rule of Zero、RAII 与 Composition（6 分钟）
+## 常见坑
 
-**真实变化轴**不是“未来可能有多少种 DMA 实现”，而是对象代表的是**可独立复制的配置值**，还是**唯一的外部资源所有权**。
+1. **以为每个类都有默认构造函数**：只要声明了任意构造函数，隐式 default constructor 就不会自动补上；需要合法默认状态时显式 `= default`。
+2. **把 memberwise copy 当成深复制**：raw pointer 复制的是地址；如果地址代表唯一资源，默认 copy 可能造成 double-release、use-after-free 或两个对象争用同一硬件资源。
+3. **把 type trait 当作设计证明**：`is_copy_constructible` 只证明表达式可构造，不证明复制后的语义、实时成本、线程安全或 callback lifetime 正确。
 
-| 对象语义 | 推荐机制 | 是否需要 GoF Pattern |
-|---|---|---|
-| Modem 配置快照 | 值成员、默认生成 copy constructor | 不需要 |
-| 固定长度 payload | `std::array` + memberwise copy | 不需要 |
-| DMA channel lease | RAII owner + 删除 copy | 不需要 |
-| 底层驱动差异 | 只有确有多平台变化时才加 Adapter | 可能需要 Adapter，但不是今天的目标 |
-| 运行时可替换算法 | 需要真实变化轴时再评估 Strategy | 今天没有这个需求 |
-
-**Rule of Zero**：若成员本身已经正确管理资源（例如 `std::array`、`std::string`、`std::unique_ptr`），优先不手写析构、复制与赋值逻辑，让成员类型组合出类语义。
-
-**Rule of Five / Rule of Three 只作边界提醒**：一旦类直接管理 raw resource，并自行定义析构/复制/移动操作，就必须整体审查相关 special members。不要只补一个 copy constructor 就认为资源语义完整；移动语义会在 Chapter 9 系统学习。
-
-**Ownership / Borrow / Lifetime**：
-
-- `ModemProfile` 拥有自己的值成员，复制后是独立快照；
-- `DmaLease` 拥有“释放 DMA lease 的责任”，但可以借用 `DmaPool` / Driver 服务；被借用服务必须活得比 lease 更久；
-- 不要用 `shared_ptr` 把唯一 DMA lease 变成“看起来可复制”；如果多个模块需要访问，应传递明确的 borrow/view 或稳定 ID，由单一 owner 管理；
-- 如果 lease 要跨任务转移，应该设计明确的 move/transfer API，并定义源对象失效、目标对象接管与失败回滚；不要把复制当作转移。
-
-**不使用 Factory / Prototype / Observer 的原因**：今天没有复杂创建流程、运行时克隆需求或事件订阅关系。Factory 不能修复错误的 copy semantics；Prototype 也不能替代唯一资源所有权。用 composition + RAII 已足够。
-
-```text
-识别对象语义 → 值对象还是唯一资源 owner
-      → 选择成员类型 / 默认生成 / =delete
-      → 检查 owner 与 borrow lifetime
-      → 评估复制字节数、分配与 WCET
-      → 用 traits + 运行期测试验证
-```
-
-## ⑥ Embedded / System Design：Modem 配置快照与 DMA Lease（7 分钟）
+## Embedded 边界与规范
 
 ### 场景 A：RTOS 消息队列传递配置快照
 
@@ -271,7 +210,7 @@ DMA lease 的析构负责归还通道。默认复制会让两个对象持有相�
 
 **线程 / IRQ 边界**：lease 不应同时被两个任务无同步地销毁或转移；`volatile` 不是所有权或线程同步机制。若 DMA completion callback 访问 lease，必须定义 callback owner、注销、in-flight drain 与 teardown 顺序，避免对象析构后回调继续访问。
 
-## ⑦ 今日编码规范（4 分钟）
+### 编码规范
 
 ### MUST 1：默认构造必须建立确定、合法的初始状态
 
@@ -285,7 +224,7 @@ DMA lease 的析构负责归还通道。默认复制会让两个对象持有相�
 
 错误：只看 `is_copy_constructible_v<T>` 为 true，就认定复制安全。推荐同时审查成员语义、资源副作用、固定容量、复制成本与 teardown；对关键契约增加 `static_assert`，并测试复制后的独立修改与资源只释放一次。
 
-## ⑧ 可编译 Lab / 练习（9 分钟）
+## 可编译 Lab
 
 所有文件都是独立编译单元，各自包含 `int main()`，必须分别编译运行。
 
@@ -349,13 +288,7 @@ pool active after lease scope: false
 
 **答案检查点**：修复后模板中的 `if constexpr` 会选择不可复制分支，非法复制表达式不参与该模板实例化；程序仍可独立编译运行。不要通过 `shared_ptr` 让 lease 变成共享所有权。
 
-## ⑨ 3 个常见坑（2 分钟）
-
-1. **以为每个类都有默认构造函数**：只要声明了任意构造函数，隐式 default constructor 就不会自动补上；需要合法默认状态时显式 `= default`。
-2. **把 memberwise copy 当成深复制**：raw pointer 复制的是地址；如果地址代表唯一资源，默认 copy 可能造成 double-release、use-after-free 或两个对象争用同一硬件资源。
-3. **把 type trait 当作设计证明**：`is_copy_constructible` 只证明表达式可构造，不证明复制后的语义、实时成本、线程安全或 callback lifetime 正确。
-
-## ⑩ 检查题（1 分钟）
+## 自测与设计题
 
 ### Q1 · 知识检查
 
@@ -370,19 +303,3 @@ pool active after lease scope: false
 设计一个 `ModemProfile`（固定容量配置快照）和 `DmaLease`（唯一硬件资源 lease）。请决定哪些操作允许默认生成、哪些应 `=default`、哪些应 `=delete`。说明变化轴、稳定边界、Rule of Zero / composition 是否足够、owner/borrow/lifetime、跨任务转移、ISR/WCET、分配/锁/阻塞和 callback teardown。为什么不需要 Factory、Prototype 或 `shared_ptr`？
 
 **自检原则**：先识别对象是值还是唯一资源，再决定 copy；先设计 owner/borrow/lifetime，再选择 pointer；编译期 trait 验证能力，运行期测试验证资源语义；Pattern 是工具不是目标。
-
----
-
-## 下一课
-
-**Day 76 · Chapter 8 · Object Destruction，原书 p.286。** 继续沿原书顺序学习析构函数、对象结束生命周期与资源清理边界；不提前跳到 assignment operator 专题。
-
-## 参考资料
-
-- [Day 74 · Converting Constructors and Explicit Constructors](day-074-converting-constructors-explicit.md)
-- [C++ draft · Default constructors](https://eel.is/c++draft/class.default.ctor)
-- [C++ draft · Copy constructors](https://eel.is/c++draft/class.copy.ctor)
-- [C++ draft · Deleted definitions](https://eel.is/c++draft/dcl.fct.def.delete)
-- [cppreference · Default constructor](https://en.cppreference.com/w/cpp/language/default_constructor)
-- [cppreference · Copy constructor](https://en.cppreference.com/w/cpp/language/copy_constructor)
-- [Wiley · Professional C++, Sixth Edition](https://www.wiley.com/en-us/professional-c-6th-edition-p-9781394193189)

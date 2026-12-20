@@ -1,38 +1,8 @@
 # Day 89 · Overriding Member Functions：从 virtual 到 override 的运行时契约
 
-> **主教材**：Marc Gregoire, *Professional C++, Sixth Edition*（C++23），Chapter 10 · Discovering Inheritance Techniques。  
-> **辅教材**：Dmitri Nesteruk, *Design Patterns in Modern C++*；仓库 [patterns/03-behavioral-patterns.md](../patterns/03-behavioral-patterns.md) 中的 Strategy。  
-> **本课边界**：只覆盖 virtual、成员函数重写语法、base reference 的调用者视角和 override。今天不提前展开 vtable 实现、virtual 的性能细节、纯虚函数 / 抽象基类、虚函数 final 与多态析构的完整专题。  
-> **预计用时**：60 分钟。
+> **一句话结论**：先看没有 virtual 的基类：。
 
-## ① 今日章节与建议阅读范围（约 7 分钟）
-
-Day 88 已完成 Chapter 10 的 Building Classes with Inheritance 起始内容。今天沿原书下一节继续：
-
-- **Chapter 10 · Discovering Inheritance Techniques**
-- 今日小节：**Overriding Member Functions**
-  - The virtual Keyword：p.362
-  - Syntax for Overriding a Member Function：p.363
-  - A Client’s View of Overridden Member Functions：p.363
-  - The override Keyword：p.365
-- **建议阅读：pp.362–365**。读到 The override Keyword 结束即可；下一节 **The Truth about virtual** 从 p.366 开始，留给后续课程。
-- 阅读时标记三件事：基类何时声明 virtual、派生类何时真正 override、调用点的静态类型与对象动态类型分别决定什么。
-
-**60 分钟安排**：阅读 7 分钟 → 昨日复习 5 分钟 → 机制与 C/C++ 对照 18 分钟 → Strategy / Embedded 边界 12 分钟 → Lab 与修复练习 13 分钟 → 检查题 5 分钟。
-
-## ② 昨日复习 3 问（约 5 分钟）
-
-1. Day 88 为什么说 public inheritance 是对调用者作出的 substitutability 承诺，而不是代码复用快捷键？
-2. class 标记为 final 与成员函数标记为 virtual 是两种什么不同的扩展边界？
-3. 如果 UartPort 对象绑定到 const Device&，调用者能否访问 UartPort 独有的 BaudRate()？这和今天的 virtual 有什么关系？
-
-**复习要点：**
-
-- public inheritance 让调用者可以把派生对象当作基类使用；因此基类的每个公开操作都必须对派生对象保持语义正确。
-- class final 关闭继续派生的扩展面；virtual 则允许派生类为一个基类操作提供动态分派的最终实现。
-- base reference 只暴露基类声明的 API。virtual 可以改变调用哪个实现，但不会把派生类新增成员加入基类接口。
-
-## ③ 核心概念：virtual、override 与调用者视角（约 10 分钟）
+## 核心概念与代码
 
 ### 3.1 同名函数不自动等于 override
 
@@ -169,7 +139,9 @@ using Base::Function 可以把基类重载集合重新引入派生类作用域�
 - 如果目标类型在编译期固定，可考虑 template / concept 的 static polymorphism；它减少运行时分派，但可能增加模板实例化和代码体积。
 - 如果产品配置在启动时才决定 UART / USB，且需要同一个上层对象在运行时替换实现，runtime interface 才有明确价值。
 
-## ④ C 写法 vs Modern C++（约 8 分钟）
+> **边界小注**：今天真正相关的辅线是 **Strategy**，而不是为了使用继承而建立更深的类层级。
+
+## C vs Modern C++
 
 ### 4.1 C：函数表 + context 指针
 
@@ -266,53 +238,13 @@ template <ByteTransportLike T>
 
 模板实例化时检查接口能力，调用目标可静态确定；代价是不同类型可能生成不同实例，增加编译时间与 Flash 代码体积。不要把 static polymorphism 当作无成本，也不要为了避免一个 virtual 就把整个系统模板化。
 
-## ⑤ 设计模式映射：Strategy 与运行时替换（约 6 分钟）
+## 常见坑
 
-今天真正相关的辅线是 **Strategy**，而不是为了使用继承而建立更深的类层级。
+1. **把同名误认为重写**：基类非 virtual，或派生签名不匹配时，派生函数可能只是 hiding。通过 base reference 调用仍可能执行基类版本。
+2. **漏写 override**：const、参数类型、ref-qualifier 或基类接口重命名后，派生类可能静默偏离契约。把 override 作为所有预期重写的强制 Code Review 项。
+3. **把 virtual 当成所有权方案**：virtual 不创建对象、不管理资源、不延长 borrower 生命周期。多态基类销毁策略、transport owner、buffer lifetime、异步 callback teardown 必须分别设计。
 
-### 5.1 真实变化轴
-
-Modem Middleware 的发送语义稳定，但底层 transport 可能因产品配置而不同：
-
-- 产品 A：UART transport。
-- 产品 B：USB CDC transport。
-- Host test：Fake transport。
-
-稳定边界是发送契约：输入 buffer、timeout、错误语义和调用上下文。变化轴是具体 transport 实现。
-
-### 5.2 Strategy 的结构
-
-~~~text
-Composition Root
-  ├── owns UartTransport / UsbTransport
-  └── constructs ModemSender with ByteTransport&
-
-ModemSender
-  └── borrows ByteTransport
-        ├── UartTransport
-        ├── UsbTransport
-        └── FakeTransport
-~~~
-
-ModemSender 是 context；ByteTransport 的 virtual operation 是策略边界；Uart / USB / Fake 是具体策略。运行时选择由 composition root 在启动阶段完成，不需要在每次发送时查询 service locator。
-
-### 5.3 Ownership / Borrow / Lifetime
-
-- composition root 拥有具体 transport。
-- ModemSender 保存 ByteTransport&，只借用，不负责 delete。
-- transport 必须先构造，sender 后构造；销毁顺序相反，sender 先销毁。
-- 如果以后改为 std::unique_ptr<ByteTransport> 转移所有权，基类析构必须保持 public virtual。
-- override 只检查函数签名，不保证行为满足 Liskov Substitution Principle。UART、USB 和 Fake 必须一致遵守 timeout、最大长度、错误传播、线程上下文和 buffer 生命周期契约。
-
-### 5.4 什么时候不需要 Strategy？
-
-- 固件只支持一种 transport，且编译期已固定：直接组合具体类型或使用 template / concept。
-- 只有一个实现且没有可测试替换需求：先保持简单，不为了“可扩展”引入多层 interface。
-- 需要运行时选择、host fake 或产品线替换：Strategy / runtime interface 有真实变化轴。
-
-不需要额外 Factory：如果选择逻辑只有一个启动期 if / 配置分支，由 composition root 直接创建即可。没有异步事件也不需要 Observer。
-
-## ⑥ Embedded / System Design：Modem Transport 与 RTOS 任务边界（约 6 分钟）
+## Embedded 边界与规范
 
 ### 6.1 典型边界
 
@@ -346,7 +278,7 @@ BSP / HAL / USB CDC
 - **callback teardown**：本课没有注册 callback。若后续增加完成回调，必须定义 callback target owner、取消 / unregister、in-flight drain 和销毁顺序；不能把 this 捕获进长期回调后直接析构对象。
 - **可测试性**：Host Fake 验证状态与错误映射；真实寄存器和 DMA 行为留在 HAL / HIL 验证，不把 std::cout 或复杂日志放入实时发送路径。
 
-## ⑦ 今日编码规范（MUST / SHOULD）
+### 编码规范
 
 ### MUST 1：基类声明 virtual，派生类重写必须标记 override
 
@@ -409,7 +341,7 @@ class UsbTransport : public Transport {
 - 实时路径中的 virtual dispatch 必须有有限目标集合、无无界注册、无无界分配，并通过目标平台测量 WCET。
 - 若接口改为异步 DMA，重新设计 buffer 与 callback lifetime，不得继续假设 span 只借用到函数返回。
 
-## ⑧ 可编译 Lab / 练习（约 13 分钟）
+## 可编译 Lab
 
 所有可修改代码都在独立 .cpp 中，包含自己的 int main()；两个文件必须分别编译，不能链接成一个程序。
 
@@ -485,13 +417,7 @@ base-view-limit=512
 Override contract satisfied through the base view
 ~~~
 
-## ⑨ 三个常见坑
-
-1. **把同名误认为重写**：基类非 virtual，或派生签名不匹配时，派生函数可能只是 hiding。通过 base reference 调用仍可能执行基类版本。
-2. **漏写 override**：const、参数类型、ref-qualifier 或基类接口重命名后，派生类可能静默偏离契约。把 override 作为所有预期重写的强制 Code Review 项。
-3. **把 virtual 当成所有权方案**：virtual 不创建对象、不管理资源、不延长 borrower 生命周期。多态基类销毁策略、transport owner、buffer lifetime、异步 callback teardown 必须分别设计。
-
-## ⑩ 检查题
+## 自测与设计题
 
 ### 知识 / 代码检查
 
@@ -521,10 +447,3 @@ Override contract satisfied through the base view
 需求变化 → 识别变化轴 → 建立稳定 base contract → 判断运行时替换是否真实存在 → 选择 virtual Strategy 或 template / concept → 使用 override 锁定签名 → 明确 owner / borrow / lifetime → 检查 timeout、并发、ISR 与 WCET → Code Review。
 
 **核心结论：virtual 在基类声明行为扩展点，override 在派生类验证契约；运行时多态是行为分派机制，不是所有权、生命周期或实时性设计的替代品。**
-
-## 参考
-
-- Marc Gregoire, *Professional C++, Sixth Edition*, Chapter 10 · Discovering Inheritance Techniques，Overriding Member Functions，pp.362–365。
-- [O’Reilly：Chapter 10 · Discovering Inheritance Techniques](https://www.oreilly.com/library/view/professional-c-6th/9781394193172/c10.xhtml)
-- [Wiley：Professional C++, 6th Edition](https://www.wiley.com/en-us/Professional%2BC%2B%2B%2C%2B6th%2BEdition-p-9781394193202)
-- 仓库扩展：[Strategy 与行为模式](../patterns/03-behavioral-patterns.md) · [Ownership 与 Smart Pointers](../patterns/ownership-and-smart-pointers.md)

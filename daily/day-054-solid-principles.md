@@ -1,51 +1,8 @@
 # Day 54 · The SOLID Principles
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：SOLID 可以统一理解为：**让不同原因导致的变化，不要穿透同一个不稳定边界。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| lambda 表达式 | **C++11** | 泛型 lambda（auto 形参）、初始化捕获从 C++14 起可用；显式模板形参列表从 C++20 起可用。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `constexpr` | **C++11** | C++14 放宽函数体限制；C++20 继续扩展可用于常量求值的操作。声明不保证每次调用都在编译期执行。 |
-| `enum class` | **C++11** | 有作用域枚举。 |
-| `auto` 类型推导 | **C++11** | C++14 才支持普通函数返回类型推导；C++20 才支持 `auto` 形参的简写函数模板。 |
-| `override` / `final` | **C++11** | 用于虚函数覆盖检查、限制覆盖或继承。 |
-| Concepts / `requires` / `<concepts>` | **C++20** | 语言约束与标准库概念；`std::concepts` 不是标准命名空间。 |
-| `std::chrono` | **C++11** | 如 duration、time_point、steady_clock；不是所有 chrono 后增 API 都属于 C++11。 |
-| `std::byte` | **C++17** | 字节枚举类型，不是整数算术类型。 |
-| `std::span` | **C++20** | 连续序列的非拥有视图；不自动延长底层对象生命周期。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-> **主教材主线**：Chapter 6 · Designing for Reuse → **The SOLID Principles**。  
-> **辅线说明**：SOLID 是设计判断工具；Adapter / Dependency Injection 仅用于说明真实变化轴，不把 Pattern 当目标。
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-先用一个发送模块学习五条原则，不必背缩写后立即造类。每条原则都应回答一种实际修改为何不应影响无关模块。
-
-**前置检查：** 先能解释 [Day 24](day-024-coupling-cohesion-dependencies.md)、[Day 32](day-032-inheritance-is-a-hierarchies-mixins.md)、[Day 42](day-042-use-abstraction-for-reuse.md)、[Day 47](day-047-design-for-extensibility.md)、[Day 53](day-053-designing-successful-abstraction.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-阅读 Chapter 6 中 **The SOLID Principles**。重点理解 SRP、OCP、LSP、ISP、DIP 如何帮助建立可复用、可替换且可测试的边界，而不是背诵五个缩写。
-
-建议带着一个问题阅读：**当 Modem middleware 发生需求变化时，哪一种变化应该被哪个边界吸收？**
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. 成功 abstraction 应隐藏 mechanism，但为什么不能隐藏 timeout、capacity、thread context？
-2. required non-owning dependency 为什么优先用引用表达？
-3. 固件编译期已经固定 transport 时，template/concept 为什么可能比 virtual interface 更合适？
-
-## ③ 核心概念与场景对照（26 分钟，含进阶选读）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -59,7 +16,7 @@
 3. 比较 fake 失败语义对应 LSP。
 4. 核对小接口 ISP 与依赖方向 DIP。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 SOLID 可以统一理解为：**让不同原因导致的变化，不要穿透同一个不稳定边界。**
 
@@ -120,7 +77,7 @@ composition root 拥有具体 transport；`PacketSender` 只 borrow。owner 必�
 
 SOLID 在 Embedded 中的目标不是层数更多，而是让内存、WCET、线程上下文、ownership 和替换成本更可审计。
 
-## ④ C 写法 vs Modern C++（7 分钟）
+## C vs Modern C++
 
 传统写法容易把平台依赖直接传播到业务层：
 
@@ -140,7 +97,13 @@ public:
 
 这不是为了“面向对象”，而是因为 transport 确实是运行期/测试期变化轴。若没有这个变化需求，直接 composition 可能更好。
 
-## ⑤ 今日编码规范（7 分钟）
+## 常见坑
+
+1. **SOLID = virtual everywhere**：把编译期固定关系也做成动态多态，增加 flash、间接调用与 lifetime 复杂度。
+2. **DIP = shared_ptr/interface**：依赖抽象并不意味着共享 ownership；borrow 仍应清晰。
+3. **ISP 过度拆分**：每个方法一个 interface，导致组装和导航成本超过变化隔离收益。
+
+## Embedded 边界与规范
 
 ### MUST：required dependency 显式注入，不用隐藏全局/service locator
 
@@ -167,7 +130,7 @@ explicit PacketSender(ITransport& transport) : transport_(transport) {}
 
 若实现只在编译期变化，可评估 template/concept；但必须检查 flash size、编译时间和 WCET，不假设模板天然零成本。
 
-## ⑥ 可编译 Lab / 练习（8 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -217,18 +180,12 @@ Starter **可直接编译运行**，但 `ModemService` 同时承担发送、信�
 
 不要把五条 SOLID 各造一个 class；目标是减少变化传播，而不是增加类型数量。
 
-## ⑦ 3 个常见坑（3 分钟）
-
-1. **SOLID = virtual everywhere**：把编译期固定关系也做成动态多态，增加 flash、间接调用与 lifetime 复杂度。
-2. **DIP = shared_ptr/interface**：依赖抽象并不意味着共享 ownership；borrow 仍应清晰。
-3. **ISP 过度拆分**：每个方法一个 interface，导致组装和导航成本超过变化隔离收益。
-
-## ⑧ 检查题（4 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** SOLID 是否要求所有类都继承接口？
 
 <details>

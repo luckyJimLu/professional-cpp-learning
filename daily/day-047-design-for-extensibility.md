@@ -1,54 +1,8 @@
 # Day 47 · Design for Extensibility
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：假设 Modem 模块支持不同的 reset policy。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| lambda 表达式 | **C++11** | 泛型 lambda（auto 形参）、初始化捕获从 C++14 起可用；显式模板形参列表从 C++20 起可用。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `override` / `final` | **C++11** | 用于虚函数覆盖检查、限制覆盖或继承。 |
-| `std::array` | **C++11** | 固定大小容器。 |
-| `std::function` | **C++11** | 可调用对象包装；可能分配内存。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-先从真实需求出发，例如增加一种 reset 策略。把变化部分放在小策略后面，稳定业务流程继续只依赖“执行 reset”的语义。
-
-**前置检查：** 先能解释 [Day 26](day-026-tradeoffs-change-stable-boundaries.md)、[Day 33](day-033-polymorphism-virtual-interfaces.md)、[Day 41](day-041-reuse-contracts-components.md)、[Day 44](day-044-separate-unrelated-concepts.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 6 · **Designing for Reuse**，沿教材顺序进入 **Design for Extensibility**。
-
-今天的目标不是“把所有东西都设计成插件”，而是识别**真正可能变化的轴**，为这些变化建立稳定的扩展点（customization point），用扩展来完成新增行为，而不是不断修改已经验证过的核心代码。
-
-建议阅读时重点关注：
-
-- extensibility 与过度泛化的区别；
-- Open/Closed Principle（OCP）：对扩展开放、对修改关闭；
-- inheritance、template、function object、dependency injection 等不同扩展机制；
-- 为什么扩展点必须有明确 contract；
-- embedded 系统中扩展能力如何保持内存、时间与生命周期可审计。
-
----
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. 为什么外部输入无效属于 runtime error，而不是 `assert` 的使用场景？
-2. 为什么 reusable blocking API 的 timeout 必须进入公开 contract？
-3. safeguard 本身为什么也必须具有时间和空间上界？
-
----
-
-## ③ 核心概念（12 分钟）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -63,7 +17,7 @@
 4. 换测试策略。
 5. 比较稳定调用点是否改变。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 ### 1. Extensibility 是“预留变化边界”，不是预测所有未来
 
@@ -132,9 +86,7 @@ private:
 
 因此 embedded 的 extensibility 常常是**编译期可配置 + 启动期组装 + 运行期有界调用**。
 
----
-
-## ④ C 写法 vs Modern C++（8 分钟）
+## C vs Modern C++
 
 ### C：通过 type code 扩展
 
@@ -177,9 +129,13 @@ private:
 
 增加 `GpioResetPolicy` 或 `AtResetPolicy` 时，`ModemController` 无需修改。
 
----
+## 常见坑
 
-## ⑤ 今日编码规范（10 分钟）
+1. **为假想未来过度设计**：十层抽象并不等于 extensible；只为已识别的变化轴建立边界。
+2. **把继承等同于扩展性**：很多 policy 更适合 composition、template 或 callable；先判断变化时机与生命周期。
+3. **动态扩展破坏实时预算**：无界注册、动态分配、不可控 callback 链会把“灵活”变成不可审计的 WCET 和 lifetime 风险。
+
+## Embedded 边界与规范
 
 ### MUST：扩展点必须表达稳定、最小 contract
 
@@ -237,9 +193,7 @@ std::array<Handler*, kMaxHandlers> handlers{};
 
 容量、注册时机和生命周期必须可审计；如果不需要 runtime extension，优先静态组装。
 
----
-
-## ⑥ 可编译实验 / 练习（15 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -297,22 +251,12 @@ bool Recover(int modem_type) {
 5. 错误只用 `bool` 表达；
 6. 新实现无法在不修改核心代码的情况下接入。
 
----
-
-## ⑦ 3 个常见坑（3 分钟）
-
-1. **为假想未来过度设计**：十层抽象并不等于 extensible；只为已识别的变化轴建立边界。
-2. **把继承等同于扩展性**：很多 policy 更适合 composition、template 或 callable；先判断变化时机与生命周期。
-3. **动态扩展破坏实时预算**：无界注册、动态分配、不可控 callback 链会把“灵活”变成不可审计的 WCET 和 lifetime 风险。
-
----
-
-## ⑧ 检查题（2 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 为了将来可能变化，现在应把所有函数都虚化吗？
 
 <details>
@@ -358,7 +302,3 @@ bool Recover(int modem_type) {
 - [ ] 实时路径是否避免无界动态分配
 - [ ] 新实现能否在不修改稳定核心的情况下接入
 - [ ] timeout、错误模型和边界测试是否仍然成立
-
-## 下一步
-
-Day 48 继续 Chapter 6，沿教材顺序进入 **Design Usable Interfaces**。

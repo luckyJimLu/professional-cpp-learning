@@ -83,18 +83,31 @@ def main() -> int:
             and len(lines) < STUB_MAX_LINES
         )
         markers = re.findall(r"^## ([①②③④⑤⑥⑦⑧⑨⑩])", text, re.M)
+        h2_titles = re.findall(r"^## ([^\n]+)", text, re.M)
         legacy_markers = list("①②③④⑤⑥⑦⑧")
         current_markers = list("①②③④⑤⑥⑦⑧⑨⑩")
+        compact_titles = [
+            "核心概念与代码",
+            "C vs Modern C++",
+            "常见坑",
+            "Embedded 边界与规范",
+            "可编译 Lab",
+            "自测与设计题",
+        ]
         has_legacy_sections = markers == legacy_markers
         has_current_sections = markers == current_markers
-        has_sections = has_legacy_sections or has_current_sections
+        has_compact_sections = h2_titles == compact_titles
+        has_sections = has_legacy_sections or has_current_sections or has_compact_sections
         if not has_sections:
-            problems.append(f"{name}: requires either the legacy eight-stage or current ten-stage structure in order")
+            problems.append(
+                f"{name}: requires the compact six-stage structure, legacy eight-stage, or ten-stage structure in order"
+            )
 
-        # The reader supports historical eight-stage lessons and the current
-        # ten-stage contract. Validate each layout against its own stage roles.
+        # Validate stage roles for numbered historical/current layouts.
         stage_titles = dict(re.findall(r"^## ([⑤⑥⑦⑧⑨⑩])([^\n]*)", text, re.M))
-        if has_current_sections:
+        if has_compact_sections:
+            expected_titles = {}
+        elif has_current_sections:
             expected_titles = {
                 "⑤": r"模式|Pattern",
                 "⑥": r"Embedded|System Design|场景",

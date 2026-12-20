@@ -1,51 +1,8 @@
 # Day 63 · PMR / Bounded Allocation：把“从哪里分配”变成显式资源策略
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：传统 allocator 设计容易把“容器语义”和“内存来源”粘在一起。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| `nullptr` | **C++11** | 空指针字面量；不要与整数 0 的类型混为一谈。 |
-| `noexcept` | **C++11** | 从 C++17 起异常说明成为函数类型的一部分。 |
-| `[[nodiscard]]` | **C++17** | 带说明字符串的形式从 C++20 起可用。 |
-| `std::array` | **C++11** | 固定大小容器。 |
-| `std::byte` | **C++17** | 字节枚举类型，不是整数算术类型。 |
-| `std::pmr` / 多态内存资源 | **C++17** | 包括 memory_resource、polymorphic_allocator 与标准内存资源。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-> **主教材主线**：Chapter 7 · Memory Management。承接 Day 62 的 ownership API 审计，今天把关注点从“谁拥有对象”推进到“内存从哪里来、何时分配、失败是否可控”。工程扩展使用 C++23 `std::pmr` 展示 allocator/resource boundary；它服务于 Chapter 7 的内存管理主线，不改变教材章节顺序。
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-先把容器“存什么”与内存“从哪来”分开。缓冲区、resource 和容器有生命周期顺序；固定 backing buffer 不等于容器增长永不失败。
-
-**前置检查：** 先能解释 [Day 5](day-005-pointers-nullptr-bounds.md)、[Day 28](day-028-class-invariants-minimal-interface.md)、[Day 56](day-056-memory-management-ownership-raii.md)、[Day 58](day-058-allocation-failure-resource-boundaries.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 7 中动态内存、分配控制、资源管理相关内容。阅读时重点问：
-
-- allocation 是否发生在初始化阶段还是实时热路径；
-- 容量是否有明确上界；
-- allocation failure 如何传播；
-- container 与具体 allocator 是否被不必要地绑定。
-
-工程扩展阅读 `std::pmr::memory_resource`、`std::pmr::vector`、`std::pmr::monotonic_buffer_resource`。不要把 PMR 当成“更快的 allocator”；它首先是**资源策略边界**。
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. aliasing `shared_ptr` 的 stored pointer 与真正被 control block 延长生命周期的 owner 有何区别？
-2. 为什么函数只同步使用 `Driver` 时，`Driver&` 通常比 `shared_ptr<Driver>` 更准确？
-3. 业务层频繁 `dynamic_pointer_cast<ConcreteDriver>` 通常暴露了什么架构问题？
-
-## ③ 核心概念与场景对照（25 分钟，含进阶选读）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -60,7 +17,7 @@
 4. 预留容量。
 5. 按反向依赖顺序销毁。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 传统 allocator 设计容易把“容器语义”和“内存来源”粘在一起。PMR 提供 runtime resource policy：
 
@@ -106,7 +63,7 @@ pmr::memory_resource   <-- stable allocation boundary
 - ISR 不直接执行 PMR allocation；IRQ 只投递到有界 queue/task context；
 - 若 resource 不是 thread-safe，哪些 task 可以访问它。
 
-## ④ C 写法 vs Modern C++（7 分钟）
+## C vs Modern C++
 
 C 中常见做法：模块接收 arena 指针、offset 和容量，并手工 bump allocation。优点是成本透明；缺点是 ownership、alignment、container integration 与错误传播都需要自行维护。
 
@@ -114,7 +71,19 @@ Modern C++ 可以让标准 PMR container 依赖显式 `memory_resource`，把 co
 
 但不要为了“Modern”而替换成熟的 fixed-block allocator。若系统已有经过 WCET/碎片验证的 RTOS pool，最合理的边界可能是给它做薄 `memory_resource` Adapter。
 
-## ⑤ 今日编码规范（6 分钟）
+```cpp
+alignas(std::max_align_t) std::byte arena[256];
+std::pmr::monotonic_buffer_resource pool{arena, sizeof(arena), std::pmr::null_memory_resource()};
+std::pmr::vector<int> items{&pool}; // 超出 256B 时不回退全局堆
+```
+
+## 常见坑
+
+1. **把 PMR 当性能魔法**：它主要解耦 resource policy；是否更快必须测量。
+2. **arena 有界但操作无界**：固定 backing storage 不自动证明每次 `push_back()` 的成本和成功性有界。
+3. **resource dangling**：PMR container 不拥有 `memory_resource`，resource 先销毁会留下危险 lifetime 关系。
+
+## Embedded 边界与规范
 
 ### MUST：实时路径的 allocation 必须有上界或被移出热路径
 
@@ -132,7 +101,7 @@ Modern C++ 可以让标准 PMR container 依赖显式 `memory_resource`，把 co
 
 对需要严格 bounded allocation 的 arena，使用 `null_memory_resource()` 作为 upstream，并在非实时初始化边界处理 exhaustion。
 
-## ⑥ 可编译 Lab / 练习（7 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -179,18 +148,12 @@ Starter 可正常运行。`Prepare(32)` 把 allocation 移到初始化阶段，�
 4. 增加边界测试：0、31、32、33 个 sample；
 5. 比较 PMR runtime policy 与固定 `std::array`/static-capacity container 的复杂度，若只有一个固定容量，说明为什么“不使用 Strategy”可能更正确。
 
-## ⑦ 3 个常见坑（3 分钟）
-
-1. **把 PMR 当性能魔法**：它主要解耦 resource policy；是否更快必须测量。
-2. **arena 有界但操作无界**：固定 backing storage 不自动证明每次 `push_back()` 的成本和成功性有界。
-3. **resource dangling**：PMR container 不拥有 `memory_resource`，resource 先销毁会留下危险 lifetime 关系。
-
-## ⑧ 检查题（2 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 可以在容器仍使用元素时直接 release arena 吗？
 
 <details>

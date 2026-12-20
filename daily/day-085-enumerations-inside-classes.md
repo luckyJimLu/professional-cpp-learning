@@ -1,84 +1,121 @@
 # Day 85 · Enumerations Inside Classes：把状态域绑定到类型边界
 
-> **主教材**：Marc Gregoire, Professional C++, Sixth Edition（C++23），Chapter 9 · Mastering Classes and Objects。  
-> **目标**：理解对象模型、类型边界与接口契约，并映射到 Embedded Systems。
+> **一句话结论**：掌握类内强类型枚举（`enum class`）与固定底层类型（如 `: std::uint8_t`）的用法，并在外部原始字节/寄存器进入类型边界时用 `std::optional` 做显式校验。
 
-## ① 今日章节与阅读范围
+## 核心概念与代码
 
-阅读本节主题：Enumerations Inside Classes。建议先读原书，再逐项运行 Lab；严格按章节顺序推进。
+传统 C `enum` 有三个隐患：枚举名污染外围作用域、隐式转换成 `int`（容易把两个不相关的状态混传）、底层宽度随编译器实现漂移。
 
-## ② 昨日复习三问
+把 `enum class` 放进类内部并固定底层类型，可以同时获得：
 
-1. 回顾上一课核心规则，并说明它如何影响今天的设计。
-2. 指出一个可能破坏 ownership、lifetime 或 error contract 的实现。
-3. 如何用编译器、测试或静态约束尽早发现该问题？
+1. **命名归属明确**：`Modem::State::Online`、`DmaChannel::Status::Fault` 自带语义上下文。
+2. **禁止隐式整型混用**：`Modem::State` 无法误传给期望 `DmaChannel::Status` 或 `int` 的函数。
+3. **入口边界集中校验**：外部原始字节（如来自协议帧或硬件寄存器）只能通过 `DecodeState(std::uint8_t)` / `Parse(std::uint8_t)` 进入系统，非法值返回 `std::nullopt`，而不是用 `static_cast<State>(raw)` 制造“非法枚举值”。
 
-## ③ 核心概念
+```cpp
+#include <cstdint>
+#include <optional>
 
-类内 enum class 可把状态集合限定到 Modem::State；强类型枚举避免隐式转 int。指定底层类型可固定存储宽度，但协议值仍需显式解码和验证。
+class Modem {
+public:
+    enum class State : std::uint8_t {
+        Offline = 0U,
+        Registering = 1U,
+        Online = 2U
+    };
 
-## ④ C 写法 vs Modern C++
+    [[nodiscard]] static std::optional<State> DecodeState(std::uint8_t raw) noexcept {
+        switch (raw) {
+            case 0U: return State::Offline;
+            case 1U: return State::Registering;
+            case 2U: return State::Online;
+            default: return std::nullopt;
+        }
+    }
 
-C enum 常隐式转整数；C++ enum class 提供作用域与类型安全。
+    [[nodiscard]] static const char* ToString(State s) noexcept {
+        switch (s) {
+            case State::Offline: return "offline";
+            case State::Registering: return "registering";
+            case State::Online: return "online";
+        }
+        return "invalid";
+    }
+};
+```
 
-现代 C++ 的重点是把生命周期、访问权限、类型约束和错误模型写进接口。
+**阅读检查**：`ToString(State)` 中故意没有写 `default:` 分支，这样将来新增一个枚举值时，编译器（`-Wall`/`-Wswitch`）会立刻提醒你漏处理分支；同时在 `switch` 后保留兜底 `return "invalid";` 避免未定义行为。
 
-## ⑤ 设计模式映射与稳定边界
+> **边界小注**：**Parse, Don't Validate**：与其在业务函数里到处写 `if (raw > 2) return ERR;`，不如在边界处一次解析成 `Modem::State`，内部所有函数直接信任该强类型。
 
-优先确定真实变化轴、owner 和稳定契约。不要为了使用模式而增加间接层；有可替换变化点时才考虑 Strategy / Adapter。
+## C vs Modern C++
 
-## ⑥ Embedded / System Design 场景
+```cpp
+// C 风格：全局宏/非限定 enum，容易重名且任意整数都能强转混入
+typedef enum {
+    STATE_OFFLINE = 0,
+    STATE_ONLINE = 2
+} modem_state_t;
 
-外部 byte 解码前验证，不能把任意整数 static_cast 后直接信任。
+void handle_state(int s); // 调用方传入 99 也不会报编译错
+```
 
-检查资源上界、最坏执行时间、并发/中断上下文、失败传播和 host test 可替代性。
+```cpp
+// Modern C++：强类型作用域 + 固定宽度 + 入口 std::optional 拒绝非法值
+auto s = Modem::DecodeState(2U);   // 含 State::Online
+auto bad = Modem::DecodeState(9U); // std::nullopt，非法值被挡在边界外
+```
 
-## ⑦ 今日编码规范
+## 常见坑
 
-- MUST：接口明确表达所有权、生命周期和失败方式。
-- SHOULD：开启 -Wall -Wextra -Wconversion -Wpedantic。
-- MUST：外部输入先验证，再进入类型化业务逻辑。
+1. **直接 `static_cast<State>(raw)`**：把越界整数塞进枚举变量，破坏内部 `switch` 的穷举假设。
+2. **省略底层类型**：不同平台/ABI 下默认枚举宽度不一致，影响跨平台协议结构体布局。
+3. **滥用 `default:` 吞掉新增枚举值**：以后加了新状态，旧 `switch` 静默走进 `default`，编译期零提示。
 
-## ⑧ 可编译 Lab / 练习
+## Embedded 边界与规范
 
-所有程序均为独立 C++23 源文件，包含自己的 main 函数。
+- **精确控制结构体大小**：指定 `: std::uint8_t` 后，枚举只占 1 字节，适合放在 RAM 敏感的状态数组、事件队列或报文结构体中。
+- **防范硬件寄存器/线路噪声**：来自 UART、CAN 或 DMA 寄存器的字节值可能出现未定义保留位（如 `0x07`、`0xFF`）。绝不能直接 `static_cast<Status>(raw)`，必须经过 `Parse(raw)` 拦截并记录故障/拒绝处理。
+- **日志友好性**：集中提供 `static const char* ToString(State) noexcept`，无需在堆上分配 `std::string`，在嵌入式日志与断言中零分配输出状态名。
+
+### 编码规范
+
+- **MUST**：类内状态域优先使用 `enum class` 并显式指定固定底层类型（如 `: std::uint8_t`）。
+- **MUST**：不可信原始整数（协议/寄存器/IPC）必须通过 `Decode` / `Parse` 校验函数转换，禁止裸 `static_cast` 直接进入业务层。
+- **SHOULD**：枚举 `switch` 尽量省略 `default:`，借助 `-Wswitch` 让编译器检查穷举性，并在 `switch` 外保留安全的兜底返回。
+
+## 可编译 Lab
+
+所有程序均为独立 C++23 源文件，包含自己的 `main` 函数。
 
 ### 主 Lab
 
 源码：[examples/day-085/main.cpp](../examples/day-085/main.cpp)
 
-~~~bash
+```bash
 g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-085/main.cpp -o day85
 ./day85
-~~~
+```
+
+观察重点：
+
+- `Modem::DecodeState(2U)` 返回 `Modem::State::Online`；
+- `Modem::DecodeState(9U)` 返回 `std::nullopt`，非法值在边界被拒绝。
 
 ### Exercise 01
 
 源码：[examples/day-085/exercise-01.cpp](../examples/day-085/exercise-01.cpp)
 
-~~~bash
+```bash
 g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-085/exercise-01.cpp -o day85-ex01
 ./day85-ex01
-~~~
+```
 
-**练习任务**：扩展示例，覆盖边界条件，并说明类型契约、失败模型与测试策略。
+**练习任务**：给 `DmaChannel::Status` 增加一个新状态 `Cancelled = 4U`，先不修改 `Parse`，再尝试补一个 `ToString(Status)` 并观察 `-Wswitch` 编译告警如何帮助你定位遗漏分支。
 
-## ⑨ 三个常见坑
+## 自测与设计题
 
-1. **enum class 不会自动验证输入。**
-2. **枚举底层值不一定等于协议编码。**
-3. **switch 必须覆盖状态并保留错误路径。**
+1. 相比传统 `enum`，`enum class State : std::uint8_t` 解决了哪三个具体问题？
+2. 为什么在 `ToString(State)` 中“不写 `default` 并在 `switch` 后兜底返回”通常比“直接写 `default:`”更利于维护？
 
-## ⑩ 检查题
-
-1. enum class 相比 C enum 有何类型安全？static_cast 会验证值吗？
-2. 写出一个违反本课规则的代码例子，并说明失败方式。
-
-**设计题**：Modem 状态来自 UART byte。设计 DecodeState 区分非法值与合法状态。 请给出类型草图、ownership/lifetime、失败模型、并发约束和测试策略。
-
-## 本课完成标准
-
-- [ ] 能解释本课语言规则与类型边界。
-- [ ] 能指出至少一个错误设计及其失败方式。
-- [ ] 主 Lab 与 Exercise 01 独立编译运行。
-- [ ] 能映射到 Embedded 场景的资源、生命周期与并发约束。
+**设计题**：为一个电池管理模块 `BatteryCharger` 设计类内状态枚举（如 `Idle`、`Precharge`、`FastCharge`、`Full`、`Fault`）以及来自 I2C 寄存器的解码接口，要求拦截保留位值、零堆分配日志输出、并给出边界测试点。

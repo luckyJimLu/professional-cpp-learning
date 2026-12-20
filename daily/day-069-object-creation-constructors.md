@@ -1,57 +1,8 @@
 # Day 69 · 对象创建与构造函数：让对象从出生起就有效
 
-> **主教材**：Marc Gregoire，《Professional C++》，Sixth Edition，Chapter 8 · *Gaining Proficiency with Classes and Objects*。
->
-> **今日范围**：pp.269–275：*Understanding Object Life Cycles*、*Object Creation*、*Writing Constructors*、*Using Constructors*、*Providing Multiple Constructors*、*Default Constructors*。
->
-> **辅教材**：Dmitri Nesteruk，《Design Patterns in Modern C++》。今天只把构造函数看作对象创建边界，并用依赖注入（Dependency Injection）解释 required dependency 的显式表达；不为了覆盖 Factory 等模式改变主教材顺序。
->
-> **前置课程**：[Day 67 · class 封装与对象不变量](day-067-class-encapsulation-member-functions.md)；[Day 68 · 对象存储期、this 与 C++23 显式对象参数](day-068-object-storage-this-explicit-object-parameter.md)。
+> **一句话结论**：因此：**storage 已经存在，不代表其中的对象已经构造完成；地址仍然可见，也不代表原对象生命周期仍然有效。
 
-**今天只解决一个问题：对象什么时候真正可用，以及谁负责在构造完成时保证它处于合法状态？**
-
-**学习目标**
-
-- 区分 storage duration 与 object lifetime，理解“有一块存储”不等于“对象已经可以使用”。
-- 能写默认构造函数、参数化构造函数和多个构造路径，并理解编译器何时生成默认构造函数。
-- 让构造函数建立有效不变量，把可失败的硬件初始化留给显式、可返回 Status 的操作。
-
-**60 分钟安排**：阅读 8 分钟 → 昨日复习 5 分钟 → 核心概念（含设计模式映射与 Embedded 场景）23 分钟 → C/C++ 对照 6 分钟 → 规范 4 分钟 → Lab/练习 11 分钟 → 坑 3 分钟。
-
----
-
-## ① 今日章节与建议阅读范围（8 分钟）
-
-**Chapter 8，pp.269–275。严格按教材顺序：**
-
-1. *Understanding Object Life Cycles*（p.269）
-2. *Object Creation*（p.269）
-3. *Writing Constructors*（p.270）
-4. *Using Constructors*（p.270）
-5. *Providing Multiple Constructors*（p.271）
-6. *Default Constructors*（p.272 起，今天读到 p.275）
-
-**今天不要提前展开 p.276 的 *Constructor Initializers aka Ctor-Initializers***；也不要跳到 p.279 的 Copy Constructors、p.281 的 Initializer-List Constructors 或 p.286 的 Object Destruction。下一课再按顺序学习成员初始化列表。
-
-阅读时重点标注：
-
-- 对象的存储期和对象生命周期分别描述什么？
-- 构造函数何时被调用？构造函数完成前，对象是否已经能交给其他模块使用？
-- 声明了参数化构造函数后，编译器还会不会自动提供无参构造函数？
-- 多个构造函数是否都能产生满足同一 class invariant 的对象？
-- 构造函数适合做哪些工作，哪些工作应该放在 Start/Init 这样的显式操作中？
-
-## ② 昨日复习 3 问（5 分钟）
-
-承接 Day 68：
-
-1. **概念**：automatic storage duration 描述对象存放期；object lifetime 描述对象何时处于可用生命周期。二者为什么不能简单画等号？
-2. **工程判断**：成员函数中的 this 是 owner 还是 borrow？如果异步回调保存 this，除了保证对象还活着，还需要怎样 teardown？
-3. **代码细节**：类里已经写了 UartPort(PortId, BaudPreset)，此时 UartPort port; 是否仍然能编译？为什么？
-
-复习检查点：存储期不负责表达 ownership；this 不拥有对象；一旦声明了其他构造函数，不能再假设编译器会自动生成默认构造函数。
-
-## ③ 核心概念：构造函数是对象不变量的第一道边界（23 分钟）
+## 核心概念与代码
 
 ### 1. Storage Duration 与 Object Lifetime
 
@@ -140,7 +91,7 @@ auto owned_port = std::make_unique<UartPort>();
 
 **编译期 / 运行期成本**：普通构造函数调用不意味着 heap、vtable 或引用计数。构造函数中的工作才决定初始化成本；把设备探测放在构造函数里，会让创建对象本身变成难以预测的运行期操作。
 
-## ④ C 写法 vs Modern C++（6 分钟）
+## C vs Modern C++
 
 ### C：结构体 + 显式 init 协议
 
@@ -239,7 +190,13 @@ Board Composition Root
 - **内存与 WCET**：初始化阶段和实时路径分别评估。构造函数应有界；热路径的 allocation、lock、blocking、callback 数量和执行上界都要可审计。
 - **测试**：host 测试可以验证构造后的默认状态、非法配置不改变状态、Start 失败传播；硬件访问由 Fake HAL 替代。
 
-## ⑤ 今日编码规范（4 分钟）
+## 常见坑
+
+1. **声明参数化构造函数后仍假设存在默认构造函数**：编译器不会自动补上无参构造函数；只有合法默认状态时才显式 = default。
+2. **把 storage duration 当成 object lifetime**：存储地址存在不代表对象已经完成初始化，也不代表原对象生命周期尚未结束；不要访问未构造或已销毁对象。
+3. **在构造函数中做硬件启动、阻塞等待或注册 this**：构造函数没有 Status 返回通道，还可能让半构造对象逃逸；把可失败动作移到有 timeout 的 Start/Init，并定义 teardown。
+
+## Embedded 边界与规范
 
 ### MUST 1：构造完成时对象必须满足 invariant
 
@@ -288,7 +245,7 @@ Start 的实现必须定义线程上下文、timeout 和失败后的回滚；停
 
 推荐写法：使用 enum class 或具名 Config/Options。只有确实存在合法默认状态时才保留默认构造函数；声明其他构造函数后，若仍需要无参创建，显式写出 Device() = default;。
 
-## ⑥ 可编译 Lab / 练习（11 分钟）
+## 可编译 Lab
 
 ### 主 Lab：两种构造路径与状态不变量
 
@@ -350,13 +307,7 @@ connect: invalid argument
 
 验收重点：先运行基线，再重构；每个阶段都能单独编译运行。不要用 assert 代替可恢复配置错误。
 
-## ⑦ 3 个常见坑
-
-1. **声明参数化构造函数后仍假设存在默认构造函数**：编译器不会自动补上无参构造函数；只有合法默认状态时才显式 = default。
-2. **把 storage duration 当成 object lifetime**：存储地址存在不代表对象已经完成初始化，也不代表原对象生命周期尚未结束；不要访问未构造或已销毁对象。
-3. **在构造函数中做硬件启动、阻塞等待或注册 this**：构造函数没有 Status 返回通道，还可能让半构造对象逃逸；把可失败动作移到有 timeout 的 Start/Init，并定义 teardown。
-
-## ⑧ 检查题（3 分钟）
+## 自测与设计题
 
 ### Q1 · 知识 / 编译判断
 
@@ -392,16 +343,3 @@ Device device;
 - UART1/UART2 是固定实例时，直接组合即可；不需要 Strategy 或运行时 Factory。
 - host test 用 Fake HAL 替换真实 HAL，重点是同一稳定 contract，而不是 shared_ptr。
 - Start/Stop 的任务上下文、timeout、callback drain 和内存上界必须写进接口契约。
-
----
-
-## 下一步
-
-Day 70 沿 Chapter 8 继续进入 p.276 起的 *Constructor Initializers aka Ctor-Initializers*：成员初始化列表、成员声明顺序与初始化顺序；再逐步进入 copy constructor。今天不要提前跳到 copy/assignment。
-
-## 参考资料
-
-- [Wiley · Professional C++, Sixth Edition（Chapter 8 章节信息）](https://onlinelibrary.wiley.com/doi/book/10.1002/9781394193202)
-- [仓库 patterns/README.md · 设计模式与稳定边界](../patterns/README.md)
-- [仓库 ownership-and-smart-pointers.md](../patterns/ownership-and-smart-pointers.md)
-- [Embedded C++ Coding Guideline 学习索引](../guidelines/embedded-cpp-guideline-notes.md)

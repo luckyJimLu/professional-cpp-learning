@@ -1,72 +1,8 @@
 # Day 49 · Consider the Audience and Purpose
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：假设一个 modem 模块同时服务：。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| lambda 表达式 | **C++11** | 泛型 lambda（auto 形参）、初始化捕获从 C++14 起可用；显式模板形参列表从 C++20 起可用。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `nullptr` | **C++11** | 空指针字面量；不要与整数 0 的类型混为一谈。 |
-| `enum class` | **C++11** | 有作用域枚举。 |
-| `override` / `final` | **C++11** | 用于虚函数覆盖检查、限制覆盖或继承。 |
-| `[[nodiscard]]` | **C++17** | 带说明字符串的形式从 C++20 起可用。 |
-| `<cstdint>` 固定宽度整数 | **C++11** | 精确宽度类型仅在实现提供对应整数类型时存在。 |
-| `std::chrono` | **C++11** | 如 duration、time_point、steady_clock；不是所有 chrono 后增 API 都属于 C++11。 |
-| chrono 时长字面量 | **C++14** | 如 `100ms`；需要相应头文件与 `std::chrono_literals`。 |
-| `std::byte` | **C++17** | 字节枚举类型，不是整数算术类型。 |
-| `std::span` | **C++20** | 连续序列的非拥有视图；不自动延长底层对象生命周期。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-> 主线：**先确定谁在用接口、为什么用，再决定接口应该暴露什么。**
->
-> 设计模式辅线：**Adapter + 显式依赖注入 + 小接口**。模式不是目标；如果一个直接的小接口已经足够，就不要再堆一层抽象。
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-先区分应用、诊断和驱动维护者的任务。上层能访问硬件寄存器不意味着它应该访问；接口应按目标而不是底层能力大全组织。
-
-**前置检查：** 先能解释 [Day 22](day-022-abstraction-stable-interface.md)、[Day 24](day-024-coupling-cohesion-dependencies.md)、[Day 42](day-042-use-abstraction-for-reuse.md)、[Day 48](day-048-design-usable-interfaces.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 6 · **Designing for Reuse**，沿 `Design Usable Interfaces` 继续进入：
-
-- **Consider the Audience**
-- **Consider the Purpose**
-
-上一课解决“接口如何容易正确使用”；今天进一步追问：
-
-1. 这个接口的**真实调用者是谁**？
-2. 调用者完成任务时真正需要哪些能力？
-3. 哪些 HAL / RTOS / Linux / transport 细节只是实现机制，不应该成为调用者知识？
-4. 是否正在用一个“万能接口”同时服务业务、诊断、制造测试和底层驱动？
-
-核心判断：
-
-```text
-Audience 决定可见能力
-Purpose 决定最小 contract
-Implementation 决定隐藏细节
-```
-
----
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. 为什么 `std::chrono::milliseconds` 比无单位整数更适合 reusable API？
-2. 为什么把 `UART_HandleTypeDef*` 暴露给业务层会造成 abstraction leakage？
-3. required dependency 为什么优先使用引用，而不是允许 `nullptr` 的裸指针？
-
----
-
-## ③ 核心概念与场景对照（23 分钟，含进阶选读）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -80,7 +16,7 @@ Implementation 决定隐藏细节
 3. 标出不应泄漏的硬件信息。
 4. 检查替身需要实现的能力。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 ### 1. 不同 audience 不一定应该看到同一套 API
 
@@ -266,9 +202,7 @@ Embedded 额外检查：
 - borrower 的 teardown 顺序明确；
 - 若 diagnostics 与 application 跨线程访问同一个 core，必须另行定义同步策略，不能因为“接口拆小了”就假设线程安全。
 
----
-
-## ④ C 写法 vs Modern C++（7 分钟）
+## C vs Modern C++
 
 ### 传统 C：一个入口暴露所有细节
 
@@ -318,9 +252,13 @@ private:
 
 两者都不需要看到 UART handle。
 
----
+## 常见坑
 
-## ⑤ 今日编码规范（7 分钟）
+1. **把“通用”理解为“大接口”**：真正 reusable 的接口通常更小、更稳定，而不是暴露所有能力。
+2. **拆接口但仍共享隐藏全局状态**：表面 ISP，实际依赖仍通过 singleton/service locator 耦合。
+3. **按角色拆出大量抽象层**：只有在真实 audience/purpose 不同时才拆；固定小系统不要为未来假想需求建立多层 interface/factory。
+
+## Embedded 边界与规范
 
 ### MUST：公开接口按调用者目的表达，不暴露无关平台能力
 
@@ -371,9 +309,7 @@ explicit ModemCore(IByteTransport& transport);
 
 这些规则与课程使用的 Embedded C++ Guideline 中“小接口、避免全局状态、明确空值、required borrow、RAII、实时路径有界”保持一致。
 
----
-
-## ⑥ 可编译 Lab / 练习（8 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -447,22 +383,12 @@ private:
 - API 没有表达 audience/purpose；
 - transport concrete type 泄漏到业务层。
 
----
-
-## ⑦ 3 个常见坑（3 分钟）
-
-1. **把“通用”理解为“大接口”**：真正 reusable 的接口通常更小、更稳定，而不是暴露所有能力。
-2. **拆接口但仍共享隐藏全局状态**：表面 ISP，实际依赖仍通过 singleton/service locator 耦合。
-3. **按角色拆出大量抽象层**：只有在真实 audience/purpose 不同时才拆；固定小系统不要为未来假想需求建立多层 interface/factory。
-
----
-
-## ⑧ 检查题（2 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 同一个底层对象能为不同受众提供不同接口吗？
 
 <details>

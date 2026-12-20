@@ -1,51 +1,8 @@
 # Day 57 · Smart Pointers：Ownership Transfer and Borrowing
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：把 pointer 选择还原为 lifetime 决策：。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `nullptr` | **C++11** | 空指针字面量；不要与整数 0 的类型混为一谈。 |
-| `auto` 类型推导 | **C++11** | C++14 才支持普通函数返回类型推导；C++20 才支持 `auto` 形参的简写函数模板。 |
-| `noexcept` | **C++11** | 从 C++17 起异常说明成为函数类型的一部分。 |
-| `[[nodiscard]]` | **C++17** | 带说明字符串的形式从 C++20 起可用。 |
-| `std::array` | **C++11** | 固定大小容器。 |
-| 标准智能指针与 `std::make_shared` | **C++11** | `unique_ptr`、`shared_ptr`、`weak_ptr`、`enable_shared_from_this`；不要据此把所有相关辅助函数都标为 C++11。 |
-| `std::make_unique` | **C++14** | 晚于 C++11 的 `std::unique_ptr`。 |
-| 移动语义 / `std::move` / `std::forward` | **C++11** | `std::move` 本身执行类型转换，不直接搬运资源。 |
-| `std::byte` | **C++17** | 字节枚举类型，不是整数算术类型。 |
-| `std::span` | **C++20** | 连续序列的非拥有视图；不自动延长底层对象生命周期。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-> **主教材主线**：Chapter 7 · Memory Management。承接 Day 56 的 RAII 与 single ownership，今天进一步区分 owning handle、ownership transfer 与 non-owning borrow，并把 `std::unique_ptr`、move semantics、reference/pointer/span 放到同一套 lifetime 模型里。
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-先把 owner 画成唯一箭头。`std::move` 本身只是允许移动的类型转换，具体是否转移由被调用操作决定；unique_ptr 的移动会转移其管理对象。
-
-**前置检查：** 先能解释 [Day 4](day-004-references-parameter-passing.md)、[Day 31](day-031-ownership-lifetime-resource-boundaries.md)、[Day 56](day-056-memory-management-ownership-raii.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 7 中动态内存与现代资源管理部分。重点阅读 smart pointer 的动机、`unique_ptr` 的独占所有权、移动所有权、数组资源，以及裸 pointer/reference 作为非 owning access 时应满足的 lifetime 条件。
-
-阅读时不要只记 API，持续问：**谁 owner？谁只 borrow？ownership 是否会 transfer？teardown 谁负责？**
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. RAII 为什么能解决多条 return path 上的释放问题，却不能证明 heap allocation 适合实时路径？
-2. 固定 256-byte RX buffer 为什么通常应先考虑 `std::array`，而不是 `unique_ptr<byte[]>`？
-3. DMA callback 借用 session-owned buffer 时，正确 teardown 顺序为什么必须先停止生产者/回调，再销毁 buffer？
-
-## ③ 核心概念与场景对照（24 分钟，含进阶选读）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -60,7 +17,7 @@
 4. 检查原 unique_ptr 为空。
 5. 由新 owner 负责释放。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 把 pointer 选择还原为 lifetime 决策：
 
@@ -106,7 +63,7 @@ borrow 不应偷偷延长 lifetime。required dependency 通常用引用；optio
 
 ISR 不应创建 smart pointer 来“解决生命周期”；ISR 更适合访问初始化阶段已经建立、地址稳定、容量有界的资源。
 
-## ④ C 写法 vs Modern C++（7 分钟）
+## C vs Modern C++
 
 传统 C 常通过约定表达 owner：
 
@@ -132,7 +89,13 @@ void Inspect(const Buffer& buffer);
 
 相比 `void Inspect(Buffer*)`，引用直接消除了“不知道是否允许 null”的接口状态。
 
-## ⑤ 今日编码规范（7 分钟）
+## 常见坑
+
+1. **见 pointer 就换 shared_ptr**：没有先确定 owner，反而让 teardown 更模糊。
+2. **把 `.get()` 当万能适配器**：如果 API 不允许 null，应修正 API contract，而不是长期传 raw pointer。
+3. **borrow 穿越异步边界**：函数返回后 owner 可能销毁；callback/queue 必须重新设计 lifetime，而不能靠注释保证。
+
+## Embedded 边界与规范
 
 ### MUST：ownership transfer 必须在类型/调用点显式
 
@@ -166,7 +129,7 @@ void Inspect(const Buffer& buffer);
 
 先画 teardown/lifetime，再判断是否真的存在多个独立 owner；否则保持单 owner + borrow + cancel/join contract。
 
-## ⑥ 可编译 Lab / 练习（8 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -213,18 +176,12 @@ Starter 可直接运行，但 `Inspect(const ModemPacket*)` 实际并不需要 o
 4. 解释为什么这里不应把参数改成 `unique_ptr` 或 `shared_ptr`；
 5. 再思考：如果 `Inspect` 把 packet 保存到异步队列，当前 reference contract 为什么立即失效？应如何重新设计消息 ownership？
 
-## ⑦ 3 个常见坑（2 分钟）
-
-1. **见 pointer 就换 shared_ptr**：没有先确定 owner，反而让 teardown 更模糊。
-2. **把 `.get()` 当万能适配器**：如果 API 不允许 null，应修正 API contract，而不是长期传 raw pointer。
-3. **borrow 穿越异步边界**：函数返回后 owner 可能销毁；callback/queue 必须重新设计 lifetime，而不能靠注释保证。
-
-## ⑧ 检查题（2 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 移动后的所有类型都会变成空吗？
 
 <details>

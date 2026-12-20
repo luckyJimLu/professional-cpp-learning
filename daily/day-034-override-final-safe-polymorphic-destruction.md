@@ -1,53 +1,8 @@
 # Day 34 · override、final 与安全的多态析构
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：由于签名不同，编译器会拒绝。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `constexpr` | **C++11** | C++14 放宽函数体限制；C++20 继续扩展可用于常量求值的操作。声明不保证每次调用都在编译期执行。 |
-| `enum class` | **C++11** | 有作用域枚举。 |
-| `override` / `final` | **C++11** | 用于虚函数覆盖检查、限制覆盖或继承。 |
-| `<cstdint>` 固定宽度整数 | **C++11** | 精确宽度类型仅在实现提供对应整数类型时存在。 |
-| `std::array` | **C++11** | 固定大小容器。 |
-| 标准智能指针与 `std::make_shared` | **C++11** | `unique_ptr`、`shared_ptr`、`weak_ptr`、`enable_shared_from_this`；不要据此把所有相关辅助函数都标为 C++11。 |
-| `std::make_unique` | **C++14** | 晚于 C++11 的 `std::unique_ptr`。 |
-| `std::chrono` | **C++11** | 如 duration、time_point、steady_clock；不是所有 chrono 后增 API 都属于 C++11。 |
-| `std::span` | **C++20** | 连续序列的非拥有视图；不自动延长底层对象生命周期。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-先理解接口调用，再学习如何防止签名写错。`override` 让编译器检查覆写，`final` 限制扩展，二者不是性能保证。
-
-**前置检查：** 先能解释 [Day 31](day-031-ownership-lifetime-resource-boundaries.md)、[Day 32](day-032-inheritance-is-a-hierarchies-mixins.md)、[Day 33](day-033-polymorphism-virtual-interfaces.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 5 · **Designing with Classes**，承接 Day 33 的运行时多态。今天聚焦：显式覆写、安全析构，以及如何让 Driver hierarchy 在重构时仍由编译器检查契约。
-
-重点：
-- 派生类覆写函数显式写 `override`；
-- 理解 `final` 对类和虚函数的约束；
-- 多态基类的 virtual destructor；
-- 借用基类引用与 owning polymorphic handle 的区别；
-- 避免签名漂移。
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. 为什么 `ITransport&` + virtual interface 能隔离 UART / USB / Fake 实现？
-2. virtual dispatch 在嵌入式中应该评估哪些真实成本？
-3. 为什么 virtual interface 不会自动解决 ownership / lifetime？
-
-## ③ 核心概念（12 分钟）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -61,7 +16,7 @@
 3. 连续调用成功与失败路径。
 4. 核对 fake 的两次记录。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 ### override 是可静态验证的意图
 
@@ -114,7 +69,7 @@ ModemSession modem{uart};
 
 若 `ModemSession` 只是 non-owning borrower，不要因为使用多态就自动引入 shared ownership。
 
-## ④ C 写法 vs Modern C++（8 分钟）
+## C vs Modern C++
 
 C 中常用函数表：
 
@@ -142,7 +97,13 @@ public:
 };
 ~~~
 
-## ⑤ 今日编码规范（8 分钟）
+## 常见坑
+
+1. 同名函数不一定是 override；参数或限定符变化都可能破坏覆写。
+2. 基类有 virtual method，却没有明确析构策略。
+3. 为了复用实现继续从具体 Driver 派生，导致 hierarchy 不断加深。
+
+## Embedded 边界与规范
 
 ### MUST：所有 virtual override 显式写 override
 
@@ -174,7 +135,7 @@ class UartTransport final : public ITransport {};
 
 这清晰表达了类的设计边界；至于性能收益，不能靠臆测，必须基于实际测量。
 
-## ⑥ 可编译实验 / 练习（15 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -240,18 +201,12 @@ g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-034/main.cpp -
 ./day034
 ~~~
 
-## ⑦ 3 个常见坑（3 分钟）
-
-1. 同名函数不一定是 override；参数或限定符变化都可能破坏覆写。
-2. 基类有 virtual method，却没有明确析构策略。
-3. 为了复用实现继续从具体 Driver 派生，导致 hierarchy 不断加深。
-
-## ⑧ 检查题（4 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 基类有一个虚函数就一定有虚析构吗？
 
 <details>
@@ -285,7 +240,3 @@ g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-034/main.cpp -
 - [ ] ownership / borrowing 清楚
 - [ ] 实时路径未意外引入动态分配
 - [ ] timeout、buffer 长度、错误模型强类型化
-
-## 下一步
-
-Day 35 继续 Chapter 5，聚焦 **object slicing、base reference/pointer、dynamic type 与多态对象生命周期边界**。

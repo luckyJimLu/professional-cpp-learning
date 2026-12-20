@@ -124,6 +124,26 @@
 
 | 092 | 2026-11-25 | Chapter 10 | Preventing Overriding：class final / virtual member final / final overrider；prevent-overriding, final-contract | Template Method / NVI：只关闭不允许变化的虚钩子；其余扩展点保持开放 | [Day 092](daily/day-092-preventing-overriding-final.md) |
 | 093 | 2026-11-26 | Chapter 10 | Inheritance for Reuse：实现复用与 is-a 分离、派生类增量 / 替换、父类构造析构、构造析构期 virtual dispatch、name hiding、upcast / downcast | Composition 复用 RetryBudget；Strategy 仅用于可替代 Transport；明确 owner / borrow / teardown | [Day 093](daily/day-093-inheritance-for-reuse.md) |
+| 094 | 2026-11-27 | Chapter 10 | Inheritance for Polymorphism：纯虚函数、抽象基类、虚析构与运行期多态接口 | Strategy / Dependency Inversion：业务依赖抽象引用 `ITransport&`，支持无堆静态注入 | [Day 094](daily/day-094-inheritance-for-polymorphism.md) |
+| 095 | 2026-11-28 | Chapter 10 | Multiple Inheritance：正交纯虚接口多重继承、菱形继承与 `virtual` 继承初始化规则 | ISP 接口隔离：优先无状态纯虚接口组合，避免带状态菱形继承 | [Day 095](daily/day-095-multiple-inheritance.md) |
+| 096 | 2026-11-29 | Chapter 10 | Interesting and Obscure Inheritance Issues：名称隐藏/`using`、默认参数静态绑定、协变返回与 NVI | Template Method / NVI：公有非虚入口锁住时序与默认参数，私有虚钩子承载变化 | [Day 096](daily/day-096-obscure-inheritance-issues.md) |
+| 097 | 2026-11-30 | Chapter 10 | Casts in Inheritance Hierarchies：`static_cast`、`dynamic_cast`、RTTI 与 `-fno-rtti` 显式标签替代 | 优先虚分派消除 downcast；无 RTTI 固件用集中校验的 `Kind()` + `static_cast` | [Day 097](daily/day-097-casts-in-inheritance-rtti.md) |
+| 098 | 2026-12-01 | Chapter 10 Review | 第 14 周与 Chapter 10 全章复盘：继承技术决策树、虚析构/切片/RTTI 评审清单 | Chapter 10 收束：Strategy + Composition + `final` 叶子 + 明确 `owner`/`borrow` | [Day 098](daily/day-098-week14-chapter10-review.md) |
+| 099 | 2026-12-02 | Chapter 11 | C++20 Modules & Header Units：BMI 单次编译、可见性/可达性、模块分区与 `module :private;` | 编译单元级 Facade：只导出最小公共契约，隔离宏与实现细节 | [Day 099](daily/day-099-modules-and-header-units.md) |
+| 100 | 2026-12-03 | Chapter 11 | Linkage, ODR & Forward Declarations：匿名命名空间、`inline constexpr` 与打破循环包含 | 依赖解耦：指针/引用优先前向声明，必要时抽离接口消除双向依赖 | [Day 100](daily/day-100-linkage-odr-forward-declarations.md) |
+| 101 | 2026-12-04 | Chapter 11 | Preprocessor Macros & Feature Testing：用 `constexpr`/模板替换宏、`__has_include` 与 `<version>` | 平台适配收口：条件编译集中在 compat 层，隔离 C SDK 宏污染 | [Day 101](daily/day-101-preprocessor-and-feature-testing.md) |
+| 102 | 2026-12-05 | Chapter 11 | Static Initialization Order：SIOF、`constinit` 与 Construct On First Use | 启动期确定性：全局可变对象用 `constinit` 零动态构造 | [Day 102](daily/day-102-static-initialization-order.md) |
+| 103 | 2026-12-06 | Chapter 11 Review | Replacing C Variadic Arguments & Chapter 11 Review：`initializer_list` 与折叠表达式替代 `va_list` | 类型安全变参：编译期验证类型与长度，Chapter 11 收束 | [Day 103](daily/day-103-variadic-args-chapter11-review.md) |
+| 104 | 2026-12-07 | Chapter 12 | Class Templates & Selective Instantiation：模板定义可见性与按需实例化 | 编译期泛型：静态多态替代 `void*`，显式测试冷门成员 | [Day 104](daily/day-104-class-templates-selective-instantiation.md) |
+| 105 | 2026-12-08 | Chapter 12 | NTTP & CTAD：非类型模板参数、固定容量容器与自定义推导指引 | 零堆固定容量：对外以 `std::span` 擦除尺寸，避免实例化膨胀 | [Day 105](daily/day-105-nttp-and-ctad.md) |
+| 106 | 2026-12-09 | Chapter 12 | Template Specialization vs Inheritance：全特化、偏特化、别名模板与继承取舍 | 替换底层用特化，扩展新能力用继承/组合，函数定制优先重载 | [Day 106](daily/day-106-specialization-vs-inheritance.md) |
+| 107 | 2026-12-10 | Chapter 12 | Function Templates, `decltype(auto)` & Abbreviated Syntax：推导与重载决议 | 透明转发：引用保留用 `decltype(auto)`，防括号局部悬垂 | [Day 107](daily/day-107-function-templates-decltype-auto.md) |
+| 108 | 2026-12-11 | Chapter 12 Review | C++20 Concepts, Subsumption & Chapter 12 Review：概念契约与约束包含 | 编译期接口契约：具名 Concept 组合替代 SFINAE，Chapter 12 收束 | [Day 108](daily/day-108-concepts-chapter12-review.md) |
+| 109 | 2026-12-12 | Chapter 13 | Stream States & Recovery：流状态机与 `clear()` + `ignore()` 错误恢复 | 显式检查输入状态，避免 `failbit` 静默失败与死循环 | [Day 109](daily/day-109-stream-states-and-recovery.md) |
+| 110 | 2026-12-13 | Chapter 13 | Buffering, `std::endl` & `tie()`：缓冲刷新代价与流绑定 | 常规换行用 `'\n'`，仅在关键节点刷新 | [Day 110](daily/day-110-buffering-endl-and-tie.md) |
+| 111 | 2026-12-14 | Chapter 13 | `stringstream` vs C++23 `spanstream`：内存流与零堆分配解析 | 实时路径用 `<spanstream>` / `<charconv>` 消除堆拷贝 | [Day 111](daily/day-111-spanstream-and-charconv.md) |
+| 112 | 2026-12-15 | Chapter 13 | File Streams: Binary Mode & Bidirectional Sync：二进制模式与双向流同步 | 字节偏移必须 `ios::binary`，读写切换必须 `seek` | [Day 112](daily/day-112-binary-and-bidirectional-streams.md) |
+| 113 | 2026-12-16 | Chapter 13 Review | C++17 `<filesystem>` & Chapter 13 Review：跨平台文件系统与章末评审 | `path::operator/` 拼接，`error_code` 处理常规失败，Chapter 13 收束 | [Day 113](daily/day-113-filesystem-chapter13-review.md) |
 
 ## 专题
 

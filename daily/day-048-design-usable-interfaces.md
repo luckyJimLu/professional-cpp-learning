@@ -1,61 +1,8 @@
 # Day 48 · Design Usable Interfaces
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：考虑一个 UART 发送接口：。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `constexpr` | **C++11** | C++14 放宽函数体限制；C++20 继续扩展可用于常量求值的操作。声明不保证每次调用都在编译期执行。 |
-| `nullptr` | **C++11** | 空指针字面量；不要与整数 0 的类型混为一谈。 |
-| `enum class` | **C++11** | 有作用域枚举。 |
-| `override` / `final` | **C++11** | 用于虚函数覆盖检查、限制覆盖或继承。 |
-| `[[nodiscard]]` | **C++17** | 带说明字符串的形式从 C++20 起可用。 |
-| `<cstdint>` 固定宽度整数 | **C++11** | 精确宽度类型仅在实现提供对应整数类型时存在。 |
-| `std::array` | **C++11** | 固定大小容器。 |
-| `std::chrono` | **C++11** | 如 duration、time_point、steady_clock；不是所有 chrono 后增 API 都属于 C++11。 |
-| `std::byte` | **C++17** | 字节枚举类型，不是整数算术类型。 |
-| `std::span` | **C++20** | 连续序列的非拥有视图；不自动延长底层对象生命周期。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-从一行调用开始检查：能否看出 payload、超时和单位？减少调用者猜测，比减少接口声明中的字符更重要。
-
-**前置检查：** 先能解释 [Day 13](day-013-coding-with-style-foundations.md)、[Day 15](day-015-naming-interface-intent.md)、[Day 17](day-017-errors-assert-control-flow.md)、[Day 46](day-046-checks-safeguards.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 6 · **Designing for Reuse**，沿教材顺序进入 **Design Usable Interfaces**。
-
-今天从“组件能否扩展”转向“调用者是否容易正确使用”。一个 reusable component 即使内部实现优秀，如果公开 API 允许参数顺序混淆、单位不明、非法状态轻易构造、错误原因丢失，它仍然很难复用。
-
-建议阅读时重点关注：
-
-- interface 是调用者看到的 contract，而不是实现函数的集合；
-- API 是否让正确用法自然、错误用法困难；
-- 参数数量、参数顺序、单位和可空性是否清晰；
-- implementation detail 是否泄漏到调用方；
-- interface 的一致性与最小惊讶原则。
-
----
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. 为什么 OCP 不意味着所有扩展点都必须使用 virtual interface？
-2. required dependency 为什么优先显式注入，而不是通过 service locator 获取？
-3. 为什么 embedded runtime extensibility 必须同时约束容量、生命周期与 WCET？
-
----
-
-## ③ 核心概念（12 分钟）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -69,7 +16,7 @@
 3. 找无效参数的拒绝分支。
 4. 确认失败可被调用者识别。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 ### 1. 好接口首先减少调用者需要记忆的隐含规则
 
@@ -141,9 +88,7 @@ enum class SendError {
 
 调用者可以区分 retry、drop、reset 或上报，而不需要解析日志或依赖隐藏全局状态。
 
----
-
-## ④ C 写法 vs Modern C++（8 分钟）
+## C vs Modern C++
 
 ### C：弱类型 + 隐含约定
 
@@ -182,9 +127,13 @@ transport.Send(payload, std::chrono::milliseconds{1000}, SendMode::kNormal);
 
 类型本身成为一部分文档，并给编译器更多检查机会。
 
----
+## 常见坑
 
-## ⑤ 今日编码规范（10 分钟）
+1. **把短 API 当成好 API**：参数少不代表 contract 清楚；`Foo(int, int, int)` 往往比一个明确的 config 类型更难使用。
+2. **为了“通用”暴露底层 handle**：这会让所有调用者绑定 HAL/RTOS/Linux 实现，破坏 reusable boundary。
+3. **只设计成功路径**：timeout、busy、invalid input 和 partial failure 都是接口可用性的一部分。
+
+## Embedded 边界与规范
 
 ### MUST：单位和边界进入接口，不依赖注释猜测
 
@@ -235,9 +184,7 @@ SendResult Send(std::span<const std::byte> payload, std::chrono::milliseconds ti
 
 HAL handle 留在 concrete adapter 内部。
 
----
-
-## ⑥ 可编译实验 / 练习（15 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -298,22 +245,12 @@ int Send(void* driver, const unsigned char* data, int len, int timeout, int urge
 6. `len` 使用有符号整数表达 buffer size；
 7. required dependency 的 ownership/lifetime 不明确。
 
----
-
-## ⑦ 3 个常见坑（3 分钟）
-
-1. **把短 API 当成好 API**：参数少不代表 contract 清楚；`Foo(int, int, int)` 往往比一个明确的 config 类型更难使用。
-2. **为了“通用”暴露底层 handle**：这会让所有调用者绑定 HAL/RTOS/Linux 实现，破坏 reusable boundary。
-3. **只设计成功路径**：timeout、busy、invalid input 和 partial failure 都是接口可用性的一部分。
-
----
-
-## ⑧ 检查题（2 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 参数变少就一定更容易使用吗？
 
 <details>
@@ -359,7 +296,3 @@ int Send(void* driver, const unsigned char* data, int len, int timeout, int urge
 - [ ] 是否泄漏 HAL / RTOS / fd / DMA 等实现细节
 - [ ] 是否让非法状态更难构造
 - [ ] 实时路径是否保持有界且无无界动态分配
-
-## 下一步
-
-Day 49 继续 Chapter 6，沿教材顺序推进 reusable interface 的后续主题，同时做第 7 周工程化复盘。

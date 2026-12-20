@@ -1,86 +1,112 @@
 # Day 82 · constexpr and consteval：编译期计算与强制常量求值
 
-> **主教材**：Marc Gregoire, Professional C++, Sixth Edition（C++23），Chapter 9 · Mastering Classes and Objects。  
-> **目标**：理解对象模型、访问/生命周期契约，并映射到 Embedded Systems。
+> **一句话结论**：掌握 `constexpr`（编译期/运行期两用）与 `consteval`（强制编译期立即求值）的边界，把协议掩码、位图和容量校验前移到编译期。
 
-## ① 今日章节与阅读范围
+## 核心概念与代码
 
-阅读本节主题：constexpr and consteval。建议先读原书，再逐项运行 Lab；严格按章节顺序推进。
+| 关键字 | 编译期求值 | 运行期求值 | 适用场景 |
+| --- | --- | --- | --- |
+| `constexpr` | 支持（当参数为常量表达式且在常量上下文中使用） | 支持 | 通用纯函数（如 `IsPowerOfTwo`、`Popcount8`） |
+| `consteval` | **强制** | **禁止**（编译错误） | 必须固化为编译期常量的表项、掩码、协议标签（如 `RingMask`、`ProtocolTag`） |
 
-## ② 昨日复习三问
+在 `consteval` 函数里，如果遇到非法参数（如 `!IsPowerOfTwo(n)`），执行 `throw` 分支会让常量求值失败并**在编译阶段直接报错**——它不会真的在运行时抛异常，零运行时开销：
 
-1. 回顾上一课核心规则，并说明它如何影响今天的设计。
-2. 指出一个可能破坏 ownership、lifetime 或 error contract 的实现。
-3. 如何用编译器、测试或静态约束尽早发现该问题？
+```cpp
+#include <cstddef>
 
-## ③ 核心概念
+constexpr bool IsPowerOfTwo(std::size_t n) noexcept {
+    return n != 0U && (n & (n - 1U)) == 0U;
+}
 
-constexpr 函数可在满足条件时编译期求值，也可运行期调用；consteval immediate function 的潜在求值调用必须产生编译期常量。
+consteval std::size_t RingMask(std::size_t n) {
+    if (!IsPowerOfTwo(n)) {
+        throw "capacity must be power of two";
+    }
+    return n - 1U;
+}
 
-**阅读检查**：把每个资源/成员标注为对象所有、类级共享、借用或编译期常量；不能清楚归类时，先修正契约。
+constexpr std::size_t kCapacity = 128U;
+static_assert(kCapacity >= 64U && IsPowerOfTwo(kCapacity));
+constexpr std::size_t kMask = RingMask(kCapacity); // 编译期直接得到 127U
+```
 
-## ④ C 写法 vs Modern C++
+**阅读检查**：如果把 `kCapacity` 改成 `100U`，`RingMask(kCapacity)` 会在哪个阶段失败？如果把 `RingMask` 的 `consteval` 改成 `constexpr` 并在运行期传入变量 `n`，非法输入又会发生什么？
 
-C 宏/enum 常量缺少类型检查；C++ constexpr 与 static_assert 可将配置约束交给编译器。
+> **边界小注**：**Compile-time Policy Validation**：把硬件/协议参数的不变量校验前移到构建阶段，而不是等到设备上线后触发运行时错误处理。
 
-Modern C++ 的重点不是语法更短，而是把生命周期、访问权限、类型约束和错误模型写进接口。
+## C vs Modern C++
 
-## ⑤ 设计模式映射与稳定边界
+C 习惯用宏来计算位掩码与常量表达式，缺乏类型检查，容易出现运算符优先级事故和重复求值副作用：
 
-优先确定真实变化轴、owner 和稳定契约。RAII、组合和类型约束通常比引入额外抽象更重要；只有存在可替换变化点时才使用 Strategy / Adapter。
+```cpp
+// C 风格：宏无类型、无范围校验，传 100 也能悄悄算出错误的掩码 99
+#define IS_POWER_OF_TWO(n) (((n) != 0U) && (((n) & ((n) - 1U)) == 0U))
+#define RING_MASK(n) ((n) - 1U)
+```
 
-## ⑥ Embedded / System Design 场景
+```cpp
+// Modern C++：有类型、有编译期合法性检查、调试器可见
+consteval unsigned ProtocolTag(unsigned major, unsigned minor) {
+    if (major > 15U || minor > 15U) {
+        throw "field out of range";
+    }
+    return (major << 4U) | minor;
+}
+constexpr unsigned kTag = ProtocolTag(2U, 3U); // 编译期常量 0x23
+```
 
-编译期校验不替代运行期外部输入校验；UART/NVM 输入必须运行期检查。
+## 常见坑
 
-检查资源上界、最坏执行时间、并发/中断上下文、失败传播和 host test 可替代性。硬件细节留在 HAL/Driver 边界。
+1. **误以为 `constexpr` 函数“一定在编译期运行”**：把结果存进普通局部变量并传入运行期参数时，它只是普通运行期函数。
+2. **用 `consteval` 封装运行期也需调用的逻辑**：导致调用点无法传入运行时变量，接口可用性骤降。
+3. **继续用宏写位运算和掩码**：绕过类型检查与窄化告警，且无法用 `static_assert` 强制验证前置条件。
 
-## ⑦ 今日编码规范
+## Embedded 边界与规范
 
-- MUST：接口明确表达所有权、生命周期和失败方式。
-- SHOULD：开启 -Wall -Wextra -Wconversion -Wpedantic。
-- MUST：实时路径明确分配、阻塞、锁和执行时间结论。
+在资源受限的嵌入式系统中，编译期计算几乎是“免费的性能与可靠性红利”：
 
-## ⑧ 可编译 Lab / 练习
+- **零 Flash 初始化代码、零 RAM 占用**：`constexpr` / `consteval` 计算出的查找表、CRC 表、Ring Buffer 掩码直接落入 `.rodata` 或立即数指令中，不消耗启动时间和堆栈。
+- **替代运行时 `assert`**：固件里很多容量必须是 2 的幂（方便用 `& kMask` 替代昂贵的 `%` 取模指令）。用 `consteval RingMask` 确保错配在 CI 编译阶段就被挡下，绝不带进固件镜像。
+- **与 `-fno-exceptions` 兼容**：虽然 `consteval` 分支内写了 `throw`，但只要在常量求值时未触发，最终产物里不会生成任何异常表或运行期抛出代码。
 
-所有程序均为独立 C++23 源文件，包含自己的 main 函数。
+### 编码规范
+
+- **SHOULD**：纯计算、无副作用的小函数（位运算、协议编码、容量判定）优先标记 `constexpr noexcept`。
+- **MUST**：依赖编译期不变量的派生常量（如环形缓冲区掩码、寄存器位域）用 `consteval` 或 `static_assert` 保护。
+- **MUST**：禁止用带参数的宏替代 `constexpr` / `consteval` 常量函数。
+
+## 可编译 Lab
+
+所有程序均为独立 C++23 源文件，包含自己的 `main` 函数。
 
 ### 主 Lab
 
 源码：[examples/day-082/main.cpp](../examples/day-082/main.cpp)
 
-~~~bash
+```bash
 g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-082/main.cpp -o day82
 ./day82
-~~~
+```
+
+观察重点：
+
+- `IsPowerOfTwo` 可同时用于 `static_assert` 与运行期判断；
+- `RingMask(kCapacity)` 在编译期求值，尝试把 `kCapacity` 临时改为 `100U` 验证编译报错。
 
 ### Exercise 01
 
 源码：[examples/day-082/exercise-01.cpp](../examples/day-082/exercise-01.cpp)
 
-~~~bash
+```bash
 g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-082/exercise-01.cpp -o day82-ex01
 ./day82-ex01
-~~~
+```
 
-**练习任务**：对示例进行一次有目的的改造，覆盖边界条件，并说明 ownership/lifetime/error contract；starter 应先可编译运行，再完成改造。
+**练习任务**：扩展 `ProtocolTag` 增加 1 个校验维度（例如禁止 `major == 0 && minor == 0`），并分别验证合法常量编译通过、非法常量编译期失败。
 
-## ⑨ 三个常见坑
+## 自测与设计题
 
-1. **constexpr 不等于强制编译期执行。**
-2. **运行期配置不能直接传给 consteval。**
-3. **static_assert 不能验证运行期 UART 数据。**
+1. `constexpr` 函数和 `consteval` 函数在调用参数为运行期变量时，行为有什么本质区别？
+2. 为什么在 `consteval` 函数内部写 `throw "msg"` 不会在嵌入式 `-fno-exceptions` 固件里引入运行期异常开销？
 
-## ⑩ 检查题
-
-1. constexpr 与 consteval 的调用约束有何不同？
-2. 写出一个违反本课规则的代码例子，并说明它会导致什么问题。
-
-**设计题**：RX_RING_SIZE 至少 64 且为 2 的幂。设计编译期约束与运行期长度检查。 请给出类型草图、ownership/lifetime、失败模型、并发约束和测试策略。
-
-## 本课完成标准
-
-- [ ] 能解释本课对象模型与调用规则。
-- [ ] 能指出至少一个错误设计及其失败方式。
-- [ ] 主 Lab 与 Exercise 01 独立编译运行。
-- [ ] 能映射到 Embedded 场景的资源、生命周期与并发约束。
+**设计题**：为一个 DMA 环形缓冲区设计编译期配置器，要求编译期强制校验 `capacity >= 16` 且为 2 的幂，并同时生成 `kMask` 与索引回绕纯函数 `Wrap(std::size_t index)`。请写出类型/函数草图、边界验证方式与 runtime/compile-time 分工。

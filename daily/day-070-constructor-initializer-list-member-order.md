@@ -1,52 +1,8 @@
 # Day 70 · 构造函数成员初始化列表：直接初始化与成员顺序
 
-> **主教材**：Marc Gregoire，《Professional C++》，Sixth Edition，Chapter 8 · *Gaining Proficiency with Classes and Objects*。
->
-> **今日范围**：pp.276–278，*Constructor Initializers aka Ctor-Initializers*。按教材顺序承接 Day 69；下一节 Copy Constructors 从 p.279 起，不在今天提前展开。
->
-> **辅教材**：Dmitri Nesteruk，《Design Patterns in Modern C++》。今天只讨论构造期依赖注入、组合与必要时的 Adapter；不为了模式而增加 Factory 或运行时继承层次。
->
-> **前置课程**：[Day 68 · 对象存储期、this 与 C++23 显式对象参数](day-068-object-storage-this-explicit-object-parameter.md)；[Day 69 · 对象创建与构造函数](day-069-object-creation-constructors.md)。
+> **一句话结论**：constructor initializer list 写在参数列表之后、函数体之前：。
 
-**今天只解决一个问题：成员应该在什么时候、按什么顺序、以什么值真正构造出来？**
-
-**学习目标**
-
-- 使用 constructor member-initializer list 直接初始化 base class 与 data members。
-- 理解成员初始化顺序由类中的声明顺序决定，而不是由初始化列表书写顺序决定。
-- 识别 reference、const、没有默认构造函数的成员为什么必须在初始化列表中初始化。
-- 将依赖关系、成员销毁顺序与 Embedded Driver 的 ownership/lifetime 一起设计。
-
-**60 分钟安排**：阅读 6 分钟 → 昨日复习 4 分钟 → 核心概念 15 分钟 → C/C++ 对照 5 分钟 → 设计模式映射 6 分钟 → Embedded 场景 6 分钟 → 规范 4 分钟 → Lab/练习 10 分钟 → 常见坑 2 分钟 → 检查题 2 分钟。
-
----
-
-## ① 今日章节与建议阅读范围（6 分钟）
-
-**Chapter 8，pp.276–278：Constructor Initializers aka Ctor-Initializers。**
-
-建议按以下顺序阅读：constructor initializer list 的语法；base class 与 non-static data members 的初始化；member declaration order；default member initializer 与 constructor initializer 的优先关系；const/reference/non-default-constructible members 的约束。
-
-阅读时思考：
-
-- 在 constructor body 中赋值，与在 initializer list 中直接初始化，差在哪里？
-- 初始化列表写成 A、B、C，但成员声明顺序是 B、A、C，实际按哪种顺序？
-- 一个成员借用另一个成员时，声明顺序会如何影响构造和析构？
-- 如果成员有 in-class default member initializer，显式指定时哪个值生效？
-
-今天不提前跳到 p.279 的 Copy Constructors，也不展开 assignment operator。
-
-## ② 昨日复习 3 问（4 分钟）
-
-承接 Day 69：
-
-1. **对象不变量**：构造函数正常返回时，对象必须满足什么条件？为什么不能把“调用者稍后记得 Init”当作默认安全策略？
-2. **工程判断**：为什么 UART Driver 的硬件探测、无界等待和 callback 注册应放在显式 Start/Init，而不是 constructor body？
-3. **代码细节**：类已经声明参数化构造函数后，编译器是否还会自动提供无参默认构造函数？如果仍有合法默认状态，应如何表达？
-
-复习检查点：constructor 建立对象初始合法状态；可失败硬件动作使用显式 Status/timeout；默认构造函数是否存在必须由真实 API 决定。
-
-## ③ 核心概念：initializer list 是初始化，不是赋值（15 分钟）
+## 核心概念与代码
 
 ### 1. 基本语法
 
@@ -200,7 +156,9 @@ buffer_ 先构造，transfer_ 后构造；销毁时顺序相反，transfer_ 先�
 
 注意：constructor initializer list 与 std::initializer_list<T> 是两个不同概念。前者是对象初始化语法；后者是标准库提供的只读列表类型。
 
-## ④ C 写法 vs Modern C++（5 分钟）
+> **边界小注**：今天的变化不是“算法要运行时切换”，而是 **Driver 依赖的 HAL 实现可能因板卡或测试环境而变化**：
+
+## C vs Modern C++
 
 ### C：显式 init 函数
 
@@ -251,37 +209,13 @@ private:
 
 不要为了“现代化”把所有 C struct 都改成 class。跨 ABI 的固定布局数据仍可保留 C struct；当对象需要隐藏状态、约束生命周期和建立不变量时，再使用 C++ class。
 
-## ⑤ 设计模式映射：先确定依赖变化发生在哪里（6 分钟）
+## 常见坑
 
-### 真实变化轴
+1. **把 initializer list 顺序当成实际初始化顺序**：真正顺序由成员声明决定；依赖关系必须通过声明顺序表达。
+2. **把借用成员当作普通值成员**：reference member 绑定的是外部对象，不拥有它；必须保证 borrower 不超过 owner 生命周期。内部 owner/borrower 成员还要利用“先构造、后销毁”顺序。
+3. **把直接初始化误解为实时安全保证**：initializer list 不自动消除 constructor 中的阻塞、动态分配或硬件访问；实时路径仍需审计容量、timeout、锁、IRQ 与 WCET。
 
-今天的变化不是“算法要运行时切换”，而是 **Driver 依赖的 HAL 实现可能因板卡或测试环境而变化**：
-
-- 生产固件：STM32 / NuttX / RTOS HAL；
-- host test：FakeUartHal；
-- 旧厂商 SDK：C 风格 uart_write / uart_configure 函数。
-
-稳定边界是 Driver 所需的最小能力：Configure、Write、错误语义、容量与线程上下文契约。
-
-### Pattern 与 C++ 机制选择
-
-- **Composition + 显式依赖注入**：Driver 构造时接收 HAL，不从全局 service locator 取依赖。
-- **Adapter**：厂商 C API 与 Driver contract 不一致时，用薄 Adapter 做参数、错误码和单位转换；如果 API 已经一致，不额外套一层。
-- **模板 + concept（本日 Lab）**：一个固件构建只选择一个 HAL 实现，且不需要运行时替换时，compile-time DI 可以避免 virtual dispatch。
-- **runtime interface**：只有运行时确实需要替换设备、插件或独立 ABI 时才考虑；评估 vptr、dispatch、对象数量和 teardown。
-- **不使用 Factory / Strategy**：当前只有固定 HAL 类型与固定 Driver 行为；Factory/Strategy 不隔离真实变化，只会增加创建层和间接调用。
-
-### Ownership / Borrow / Lifetime
-
-- Board Composition Root owns HAL 与 Driver；
-- Driver 通过 Hal& borrow HAL，HAL 必须比 Driver 活得更久；
-- 若 Driver 内部某个成员 borrow 另一个成员，owner member 必须先声明，使 borrower 后构造、先销毁；
-- 不因模板或 Adapter 引入 shared_ptr；
-- 若未来加入 callback，必须定义 unregister/cancel、in-flight drain、执行线程和析构顺序。
-
-设计判断链：需求变化 → 识别变化轴 → 找到稳定 contract → 选择语言机制 → 判断 Pattern 是否必要 → 明确 owner/borrow/lifetime → 检查实时约束。
-
-## ⑥ Embedded / System Design 场景：UART DMA Driver（6 分钟）
+## Embedded 边界与规范
 
 本日 Lab 使用固定 16 字节 tx_buffer_：
 
@@ -297,7 +231,7 @@ private:
 
 构造期只绑定依赖、配置和固定存储；硬件启动仍由显式 Initialize/Start 在允许的任务上下文执行。
 
-## ⑦ 今日编码规范（4 分钟）
+### 编码规范
 
 ### MUST 1：成员在 initializer list 中直接初始化
 
@@ -332,7 +266,7 @@ DmaChannel(DmaChannelId channel, std::size_t capacity) noexcept
 
 推荐写法：对真正有合法默认值的成员提供 in-class initializer；构造函数有特殊配置时再由 initializer list 覆盖。不要用伪造默认值掩盖必需依赖。
 
-## ⑧ 可编译 Lab / 练习（10 分钟）
+## 可编译 Lab
 
 ### 主 Lab：用 concept 注入 HAL，并直接初始化 Driver 成员
 
@@ -390,13 +324,7 @@ DmaBuffer constructions: default=0, sized=1, copy assignments=0
 
 验收标准：同一个 .cpp 文件独立编译运行；输出证明 buffer 只进行一次 sized construction，没有 default construction 和 copy assignment。
 
-## ⑨ 3 个常见坑（2 分钟）
-
-1. **把 initializer list 顺序当成实际初始化顺序**：真正顺序由成员声明决定；依赖关系必须通过声明顺序表达。
-2. **把借用成员当作普通值成员**：reference member 绑定的是外部对象，不拥有它；必须保证 borrower 不超过 owner 生命周期。内部 owner/borrower 成员还要利用“先构造、后销毁”顺序。
-3. **把直接初始化误解为实时安全保证**：initializer list 不自动消除 constructor 中的阻塞、动态分配或硬件访问；实时路径仍需审计容量、timeout、锁、IRQ 与 WCET。
-
-## ⑩ 检查题（2 分钟）
+## 自测与设计题
 
 ### Q1 · 语言规则
 
@@ -428,17 +356,3 @@ initializer list 写成：
 一个产品固件只使用固定 UART HAL，host test 使用 Fake HAL；Driver 内部的 TransferEngine 借用 DmaBuffer。请判断使用 composition、compile-time template/concept、runtime virtual interface、Adapter、Factory 中哪些必要，并画出 owner/borrow 关系。
 
 **答案要点**：Composition Root owns HAL、DmaBuffer 与 Driver；Driver borrow HAL；TransferEngine borrow DmaBuffer；DmaBuffer 应在 TransferEngine 之前声明，使其先构造、后销毁；固件构建期已确定 HAL 时 template/concept 足够；厂商 C API 不匹配 contract 时才使用 Adapter；没有多产品族创建需求，不需要 Factory；callback/IRQ、timeout、线程上下文和最大缓冲区容量必须写入 contract。
-
----
-
-## 下一课
-
-Day 71 沿 Chapter 8 继续进入 **Copy Constructors**（p.279 起，按教材实际小节标题和顺序确认）。今天只掌握对象构造阶段的直接初始化与成员顺序，不提前跳到 copy/move semantics。
-
-## 参考资料
-
-- [Day 69 · 对象创建与构造函数](day-069-object-creation-constructors.md)
-- [patterns/README.md · 设计模式与稳定边界](../patterns/README.md)
-- [patterns/ownership-and-smart-pointers.md](../patterns/ownership-and-smart-pointers.md)
-- [Embedded C++ Coding Guideline 学习索引](../guidelines/embedded-cpp-guideline-notes.md)
-- [Wiley · Professional C++, Sixth Edition](https://onlinelibrary.wiley.com/doi/book/10.1002/9781394193202)

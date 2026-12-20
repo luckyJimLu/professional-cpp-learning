@@ -1,62 +1,8 @@
 # Day 71 · Copy Constructors：复制语义与独立对象边界
 
-> **主教材**：Marc Gregoire，《Professional C++》，Sixth Edition，Chapter 8 · *Gaining Proficiency with Classes and Objects*。
->
-> **今日范围**：p.279–280，*Copy Constructors*。严格承接 Day 70 的 constructor initializer list；今天只学习复制构造函数及其成员复制语义，停止在下一小节 *Initializer-List Constructors*（p.281）之前。
->
-> **设计模式辅线**：Dmitri Nesteruk，《Design Patterns in Modern C++》。今天以 value semantics、composition 为主；只在“运行时多态对象必须保留动态类型并克隆”这一真实需求下讨论 Prototype，不把普通 copy constructor 包装成模式。
->
-> **前置课程**：[Day 70 · 构造函数成员初始化列表与成员顺序](day-070-constructor-initializer-list-member-order.md)；[所有权与智能指针专题](../patterns/ownership-and-smart-pointers.md)。
+> **一句话结论**：第一个参数是同类型对象的引用，通常写成 const T&。
 
-**今天只解决一个问题：从已有对象创建新对象时，究竟复制了值、共享了资源，还是只复制了一个借用地址？**
-
-**学习目标**
-
-- 能识别 copy constructor 与 copy assignment 的边界。
-- 理解隐式 copy constructor 的 memberwise copy，以及每个成员类型决定的复制语义。
-- 识别 raw pointer、自引用成员、borrowed view、unique_ptr 与 shared_ptr 的不同复制结果。
-- 为 RTOS 消息帧建立有界、可测试、生命周期清晰的 value semantics。
-
-**60 分钟安排**：阅读 6 分钟 → 昨日复习 4 分钟 → 核心概念 14 分钟 → C/C++ 对照 6 分钟 → 设计模式映射 7 分钟 → Embedded 场景 7 分钟 → 规范 4 分钟 → Lab/练习 8 分钟 → 常见坑 2 分钟 → 检查题 2 分钟。
-
----
-
-## ① 今日章节与建议阅读范围（6 分钟）
-
-**Chapter 8，p.279–280：Copy Constructors。**
-
-建议按以下顺序阅读：
-
-1. copy constructor 的用途与典型声明形式；
-2. 从同类型对象创建新对象时，编译器如何选择 copy constructor；
-3. compiler-generated copy constructor 的 memberwise copy 行为；
-4. 成员自身的复制能力如何影响外层类；
-5. pointer member 为什么容易造成浅复制与生命周期问题。
-
-今天不要提前进入 p.281 的 *Initializer-List Constructors*，也不展开后续对象销毁章节。不要把 copy assignment、move constructor 或完整 Rule of Five 当作今天的主线。
-
-阅读时持续追问：
-
-- `T second{first};` 是构造还是赋值？
-- 编译器生成的 copy constructor 是逐字节 memcpy 吗？
-- 一个成员是 std::array、std::unique_ptr、std::shared_ptr 或 std::span 时，复制结果分别是什么？
-- 一个对象的成员指针指向它自己的另一个成员，默认复制后指针会指向谁？
-
-## ② 昨日复习 3 问（4 分钟）
-
-承接 Day 70：
-
-1. **初始化机制**：为什么 const member、reference member 和没有可用默认构造函数的成员，必须在 constructor initializer list 中建立状态？
-2. **工程判断**：成员声明顺序为什么同时决定初始化顺序和析构顺序？owner 与 borrower 应如何排列？
-3. **代码细节**：如果成员有 default member initializer，而 constructor initializer list 又显式指定该成员，最终使用哪个值？
-
-**快速核对**
-
-- initializer list 是直接初始化，不是 constructor body 中的赋值。
-- 成员按声明顺序初始化；析构顺序相反。
-- 显式 constructor initializer 覆盖该成员的 default member initializer。
-
-## ③ 核心概念：复制构造函数究竟复制什么（14 分钟）
+## 核心概念与代码
 
 ### 3.1 Copy constructor 是“创建新对象”
 
@@ -171,7 +117,9 @@ private:
 - 自定义 copy constructor 可以执行任意代码；它不是天然的轻量操作。
 - 只有当所有成员复制都满足项目的无异常契约时，才应声明 noexcept；不要为了让类型“看起来现代”而盲目添加 noexcept。
 
-## ④ C 写法 vs Modern C++（6 分钟）
+> **边界小注**：今天的变化轴不是“对象创建算法要切换”，而是**复制后的对象应该独立、共享，还是继续借用**。
+
+## C vs Modern C++
 
 ### C：结构体复制可能只复制指针字段
 
@@ -222,53 +170,13 @@ private:
 
 **不要过度现代化**：C ABI、DMA descriptor 或硬件寄存器布局可能必须保留固定 C struct。真正要解决的是 owner / borrow / copy contract，而不是机械地把所有结构体改成 class。
 
-## ⑤ 设计模式映射：默认选择 Value Semantics，而不是模式（7 分钟）
+## 常见坑
 
-### 真实变化轴与稳定边界
+1. **把 memberwise copy 当成深复制**：raw pointer 复制的是地址；std::span 复制的是借用视图。先看成员类型，再判断复制语义。
+2. **忽略自引用成员**：指向自身数组、内部节点或成员对象的 pointer 可能在默认复制后仍指向 source；优先删除冗余指针。
+3. **把复制当作同步或免费操作**：copy constructor 不加锁、不延长 borrow lifetime；动态容器复制可能分配，固定数组复制也有 O(N) 成本，ISR/WCET 必须单独评估。
 
-今天的变化轴不是“对象创建算法要切换”，而是**复制后的对象应该独立、共享，还是继续借用**。
-
-对 Modem AT command frame，稳定 contract 通常是：
-
-- 一帧具有明确长度与最大容量；
-- 复制一帧后，复制品可独立修改；
-- 不允许复制越界或把外部临时缓冲区的生命周期隐藏起来；
-- 复制成本有上界，失败语义明确。
-
-因此默认选择：
-
-- composition：Frame 由固定容量数组和长度组成；
-- value semantics：复制后拥有独立内容；
-- 小接口：Load、SetByte、payload；
-- 不额外引入 Strategy、Factory 或 Observer。
-
-### Prototype 什么时候才值得考虑？
-
-如果系统通过 runtime polymorphism 持有不同协议对象，并且调用方必须在不知道具体派生类型的情况下复制对象、保留动态类型，才可能需要 Prototype 风格的 Clone contract。
-
-例如概念上：
-
-~~~cpp
-class IProtocol {
-public:
-    virtual ~IProtocol() = default;
-    [[nodiscard]] virtual std::unique_ptr<IProtocol> Clone() const = 0;
-};
-~~~
-
-这不是普通 copy constructor 的替代拼写，而是一个运行时多态克隆接口。它通常涉及动态分配、owner 返回值、析构策略和失败模型；固定协议集合可优先评估 std::variant，单一固件配置可优先评估模板/概念。
-
-### Ownership / Borrow / Lifetime 决策
-
-- 值成员复制：新对象拥有自己的值；对象生命周期相互独立。
-- raw owning pointer 默认复制：两个对象可能声称拥有同一资源，容易 double delete；禁止默认接受这种语义。
-- raw borrowed pointer / span 复制：只是复制借用关系，不延长被借用对象的 lifetime。
-- 指向自身成员的 pointer 复制：默认复制地址后通常仍指向 source；必须删除冗余 pointer 或在自定义 copy constructor 中重新绑定。
-- shared_ptr 复制：共享同一对象，不是复制对象状态；不要用它掩盖“应该独立复制还是共享”的设计决定。
-
-**Pattern 不是目标**：如果一个固定容量值类型的默认 memberwise copy 已经正确，显式声明 `= default` 即可；不需要 Clone、Factory 或 shared_ptr。
-
-## ⑥ Embedded / System Design 场景：Modem AT Frame 与 RTOS Message Queue（7 分钟）
+## Embedded 边界与规范
 
 设 Modem Task 组装一条 AT 命令，随后投递给 Tx Task：
 
@@ -298,7 +206,7 @@ UART / DMA
 - **可测试性**：host test 验证 copy 后独立修改、空帧、最大长度、max+1 和失败后状态不变；Fake HAL 可验证发送内容。
 - **硬件可替换性**：Frame 不暴露 UART handle、DMA channel 或 RTOS queue 类型；平台差异留在 transport adapter。
 
-## ⑦ 今日编码规范（4 分钟）
+### 编码规范
 
 ### MUST 1：Copy constructor 首选 const T&
 
@@ -349,7 +257,7 @@ Frame(const Frame&) noexcept = default;
 
 只有当成员的默认复制语义不满足类 contract 时才自定义 copy constructor。若包含动态资源，必须同时审查 owner、失败模型、释放责任和后续 assignment / destruction 语义。noexcept 只能在成员复制确实不抛异常时使用。
 
-## ⑧ 可编译 Lab / 练习（8 分钟）
+## 可编译 Lab
 
 所有源码均为独立编译单元，每个文件有自己的 int main()；不要把多个示例合并成一个编译单元。
 
@@ -417,13 +325,7 @@ self-pointer alias detected: no
 
 验收标准：复制品修改后 source 不变；源对象销毁前复制品仍能正确访问自己的 storage；所有源码在 C++23 严格警告选项下独立编译。
 
-## ⑨ 3 个常见坑（2 分钟）
-
-1. **把 memberwise copy 当成深复制**：raw pointer 复制的是地址；std::span 复制的是借用视图。先看成员类型，再判断复制语义。
-2. **忽略自引用成员**：指向自身数组、内部节点或成员对象的 pointer 可能在默认复制后仍指向 source；优先删除冗余指针。
-3. **把复制当作同步或免费操作**：copy constructor 不加锁、不延长 borrow lifetime；动态容器复制可能分配，固定数组复制也有 O(N) 成本，ISR/WCET 必须单独评估。
-
-## ⑩ 检查题（2 分钟）
+## 自测与设计题
 
 ### Q1 · 语言机制
 
@@ -462,17 +364,3 @@ Command Builder 产生固定最大长度的 AT Frame；Tx Task 通过 RTOS queue
 - 若以后增加多种协议对象，是否真的需要 runtime Clone，还是 std::variant / template / composition 已足够？
 
 **答案要点**：如果 queue 按值存储固定容量 Frame，入队复制后生产者可安全复用自己的 Frame，消费方拥有独立快照；成本是有界 O(N)。span 仅适用于显式 borrow 且生产者保证 buffer 在消费结束前存活的场景。shared_ptr 只有在确有共享生命周期需求时才考虑；Prototype 只有在需要运行时保留派生类型并克隆时才考虑。固定协议集合优先 value semantics / std::variant，避免无必要的堆分配、引用计数和无界注册。
-
----
-
-## 下一步
-
-Day 72 沿 Chapter 8 进入 **Initializer-List Constructors**（p.281 起）；今天先把 copy constructor 与成员复制语义掌握扎实，不提前跳到后续章节。
-
-## 参考资料
-
-- [Day 70 · 构造函数成员初始化列表与成员顺序](day-070-constructor-initializer-list-member-order.md)
-- [patterns/ownership-and-smart-pointers.md · 所有权、borrow 与智能指针](../patterns/ownership-and-smart-pointers.md)
-- [patterns/README.md · 设计模式与稳定边界](../patterns/README.md)
-- [Embedded C++ Coding Guideline 学习索引](../guidelines/embedded-cpp-guideline-notes.md)
-- [Wiley · Professional C++, Sixth Edition](https://onlinelibrary.wiley.com/doi/book/10.1002/9781394193202)

@@ -1,47 +1,8 @@
 # Day 68 · 对象如何被使用：存储期、this 与 C++23 显式对象参数
 
-> **主教材**：Marc Gregoire，《Professional C++》，Sixth Edition，Chapter 8 · *Gaining Proficiency with Classes and Objects*。
->
-> **今日范围**：pp.265–268：*Using Objects*、*Objects on the Stack*、*Objects on the Free Store*、*The this Pointer*、*Explicit Object Parameter*。严格停在 pp.268；下一节 *Understanding Object Life Cycles* 从 p.269 开始，留给下一课。
->
-> **辅教材**：Dmitri Nesteruk，《Design Patterns in Modern C++》。今天只借用“先明确对象关系与生命周期，再谈协作结构”的工程视角；不为使用 GoF Pattern 而改变主教材顺序。
+> **一句话结论**：类定义描述对象具有什么状态和行为，本身不会因为定义完成就自动创建一个业务对象。
 
-**学习目标**：能区分 class 与 object、自动存储期与动态存储期；能正确使用点/箭头运算符、this、*this；理解 C++23 explicit object parameter 的语法与真实适用边界；在 Embedded 系统中明确对象 owner、borrower 和异步回调 teardown。
-
-**60 分钟安排**：阅读 8 分钟 → 昨日复习 5 分钟 → 核心概念与进阶选读 27 分钟 → C/C++ 对照 6 分钟 → 规范 4 分钟 → Lab/练习 7 分钟 → 常见坑与检查 3 分钟。
-
-## ① 今日章节与建议阅读范围（8 分钟）
-
-**Chapter 8，pp.265–268：**
-
-1. *Using Objects*（p.265）
-2. *Objects on the Stack*（p.266）
-3. *Objects on the Free Store*（p.266）
-4. *The this Pointer*（p.267）
-5. *Explicit Object Parameter*（p.268，C++23）
-
-建议阅读顺序：先读 pp.265–266，自己写出一个自动存储期对象和一个动态存储期对象；再读 pp.267–268，分别解释 this、*this 与 self 的区别。
-
-**今天不要提前阅读 p.269 的 *Understanding Object Life Cycles* 和 *Object Creation*，也不要提前进入 constructors。** 今天只建立“对象放在哪里、如何访问当前对象”的概念，构造/析构的完整时序按教材顺序继续。
-
-阅读时回答：
-
-- class definition 是对象本身，还是创建对象的蓝图？
-- Cell cell; 与 new Cell 的存储期、访问语法和 owner 有何不同？
-- this 是 owner、borrow，还是普通数据成员？
-- C++23 显式对象参数是否会改变调用点的写法？
-
-## ② 昨日复习 3 问（5 分钟）
-
-承接 Day 67 的 class、成员函数和对象不变量：
-
-1. **概念**：class UartPort { ... }; 是否已经创建了一个 UartPort 对象？声明 UartPort uart; 又发生了什么？
-2. **工程判断**：把 baud_rate_ 设为 private，为什么仍然需要 Configure() 校验输入？private 能否自动保证线程安全？
-3. **代码细节**：std::uint32_t baud_rate_{115'200U}; 的作用是什么？如果没有成员初始化器，是否可以假设标量成员自动为 0？
-
-复习检查点：class 是类型定义；对象是该类型的实例；访问控制用于保护普通 API 边界；默认成员初始化器让初始状态可见。private 不等于并发同步，也不等于资源所有权。
-
-## ③ 核心概念：对象实例、存储期、成员访问与对象参数（27 分钟，含进阶选读）
+## 核心概念与代码
 
 ### 1. class 是蓝图，object 才是实例
 
@@ -212,7 +173,7 @@ Application Composition Root
 6. **teardown**：先停止 IRQ/event producer → unregister callback → drain/in-flight callback → 停止 worker/task → 最后销毁对象。不能先析构对象，再期待 callback 自己不再到来。
 7. **线程安全**：this 和 private 都不提供同步。若 Driver 由多个 task 访问，应明确 single-owner task、消息队列或锁边界；不要在 ISR 中随意拿阻塞锁。
 
-## ④ C 写法 vs Modern C++（6 分钟）
+## C vs Modern C++
 
 ### C：对象指针和函数调用分离
 
@@ -258,7 +219,13 @@ owned_cell->SetValue(3.7);
 
 **结论**：Modern C++ 不是把所有 C 指针都换成 shared_ptr。先判断对象是否需要动态存储期，再表达 owner 与 borrow；固定生命周期对象优先直接作为值成员或局部对象。
 
-## ⑤ 今日编码规范（4 分钟）
+## 常见坑
+
+1. **把 stack/free store 当作硬件内存布局承诺**：标准层面应区分 automatic 与 dynamic storage duration；具体物理布局由实现与目标 ABI 决定。
+2. **把 this 当成 owner**：this 不拥有对象，*this 也不会延长生命周期。把它传给同步 helper 通常没问题；保存到异步 callback 则必须证明 owner 生命周期和 teardown。
+3. **为了使用 C++23 新语法而改写一切**：简单 setter 使用 explicit object parameter 只会增加冗余。它的价值在后续模板/ref-qualified member function 等场景；今天应理解，不应滥用。
+
+## Embedded 边界与规范
 
 ### MUST 1：固定生命周期对象优先 value/automatic storage；确需动态 owner 时用 RAII
 
@@ -291,7 +258,7 @@ cell.SetValue(1.0);
 
 推荐写法：普通成员函数继续使用隐式 this；当后续模板/const-ref overload 需要统一实现时，再评估 this auto&& self 等 C++23 能力。成员变量沿用 snake_case_，减少名字遮蔽，不依赖 this-> 掩盖命名问题。
 
-## ⑥ 可编译 Lab / 练习（7 分钟）
+## 可编译 Lab
 
 ### 主 Lab：同一个类型的自动对象、动态对象、this 与显式对象参数
 
@@ -346,13 +313,7 @@ Starter 是**设计违规但可独立编译运行**的完整程序：CreateReadi
 
 **Code Review 验收**：owner 必须从 API 类型或明确契约中看得出来；所有路径都能安全释放；动态分配不得进入硬实时路径。
 
-## ⑦ 3 个常见坑（2 分钟）
-
-1. **把 stack/free store 当作硬件内存布局承诺**：标准层面应区分 automatic 与 dynamic storage duration；具体物理布局由实现与目标 ABI 决定。
-2. **把 this 当成 owner**：this 不拥有对象，*this 也不会延长生命周期。把它传给同步 helper 通常没问题；保存到异步 callback 则必须证明 owner 生命周期和 teardown。
-3. **为了使用 C++23 新语法而改写一切**：简单 setter 使用 explicit object parameter 只会增加冗余。它的价值在后续模板/ref-qualified member function 等场景；今天应理解，不应滥用。
-
-## ⑧ 检查题（1 分钟）
+## 自测与设计题
 
 ### 知识 / 代码检查
 
@@ -370,11 +331,3 @@ Starter 是**设计违规但可独立编译运行**的完整程序：CreateReadi
 - 哪些操作必须有界，哪些分配可以只发生在初始化阶段？
 
 **自检标准**：答案必须画清 owner/borrow/lifetime，指出 this 不拥有对象，说明 callback unregister + drain，并比较固定组合与运行时多态的成本；不能只罗列 Pattern 名称。
-
----
-
-## 今日结论
-
-**对象的存储期由创建方式与 owner 决定，成员函数通过隐式 this 或 C++23 explicit object parameter 访问当前对象；两者都不替你管理生命周期。固定对象优先值语义，动态对象优先 RAII，this 始终按 borrow 审查。**
-
-下一课严格沿 Chapter 8 顺序进入 p.269：*Understanding Object Life Cycles* 与 *Object Creation*，再继续 constructors。

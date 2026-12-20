@@ -1,38 +1,8 @@
 # Day 90 · The Truth about virtual：vtable 心智模型、动态分派成本与虚析构边界
 
-> **主教材**：Marc Gregoire, *Professional C++, Sixth Edition*（C++23），Chapter 10 · Discovering Inheritance Techniques。  
-> **辅教材**：Dmitri Nesteruk, *Design Patterns in Modern C++*；本课只把 Strategy 作为 virtual 的设计意图映射，并参考仓库 [Strategy 行为模式](../patterns/03-behavioral-patterns.md#策略strategy) 与 [Ownership / Smart Pointers](../patterns/ownership-and-smart-pointers.md)。  
-> **本课边界**：解释虚函数的典型实现模型、运行成本与析构契约；不把 vtable/vptr 当成标准规定的对象布局，也不提前展开下一节 Preventing Overriding。  
-> **预计用时**：60 分钟。
+> **一句话结论**：非虚函数的调用目标由静态类型与重载决议确定。
 
-## ① 今日章节与建议阅读范围（约 7 分钟）
-
-沿 Chapter 10 的原书顺序，Day 89 已完成 **Overriding Member Functions**。今天继续下一节：
-
-- **Chapter 10 · Discovering Inheritance Techniques**
-- 今日小节：**The Truth about virtual**
-  - Hiding Instead of Overriding：回顾 Day 89 的 base-view 现象
-  - How virtual Is Implemented：动态分派的典型实现模型
-  - The Justification for virtual：虚函数的运行时与对象空间成本
-  - The Need for virtual Destructors：多态销毁契约
-- **建议阅读：pp.366–369**。读完 The Need for virtual Destructors 即可；下一节 **Preventing Overriding** 从 p.370 开始，留给 Day 91。
-- 阅读时回答三个问题：调用点何时需要动态选择？典型 ABI 如何实现？谁有权通过基类销毁派生对象？
-
-**60 分钟安排**：阅读 7 分钟 → 昨日复习 5 分钟 → vtable / 成本 / 析构机制 18 分钟 → Strategy 与 Embedded 边界 12 分钟 → Lab / 修复练习 13 分钟 → 检查题 5 分钟。
-
-## ② 昨日复习 3 问（约 5 分钟）
-
-1. Day 89 中，基类的 Write() 若不是 virtual，派生类声明同名 Write() 后，通过 ByteTransport& 调用会发生什么？
-2. override 能保证什么，又不能保证什么？
-3. ModemSender 保存 ByteTransport& 时，谁拥有 UART / USB 对象？如果要通过 std::unique_ptr<ByteTransport> 销毁派生对象，基类析构应如何声明？
-
-**复习要点：**
-
-- 非 virtual 的同名派生函数只是隐藏基类成员，不会建立动态重写契约。
-- override 让编译器检查重写签名；它不证明派生实现满足 timeout、容量、错误语义或 Liskov Substitution Principle。
-- ModemSender 借用 transport；composition root 拥有具体对象。允许通过基类 owner 销毁派生对象时，基类析构必须是 public virtual。
-
-## ③ 核心概念：动态分派如何工作，以及成本在哪里（约 12 分钟）
+## 核心概念与代码
 
 ### 3.1 Static Binding 与 Dynamic Binding
 
@@ -167,7 +137,9 @@ template <ByteTransportLike T>
 
 不要把 static polymorphism 当成无成本，也不要为了避免一个 virtual 把整个 Middleware 模板化。
 
-## ④ C 写法 vs Modern C++（约 7 分钟）
+> **边界小注**：今天不新增一个模式。继续使用 Day 89 的 **Strategy**，但把重点从“如何 override”转到“为何需要运行时分派、成本是否值得”。
+
+## C vs Modern C++
 
 ### 4.1 C：手工函数表与 context
 
@@ -235,46 +207,13 @@ class UartTransport final : public ByteTransport {
 
 **工程判断：** C++ virtual 减少了手工分派与类型擦除的样板，但不会替你设计 ownership、ABI 版本、线程安全或实时预算。
 
-## ⑤ 设计模式映射：Strategy 是意图，virtual 是一种实现（约 6 分钟）
+## 常见坑
 
-今天不新增一个模式。继续使用 Day 89 的 **Strategy**，但把重点从“如何 override”转到“为何需要运行时分派、成本是否值得”。
+1. **把 vtable 当成 C++ 标准规定的对象布局**：标准保证 virtual call 语义，不保证 vptr 的位置、vtable 的形状、对象增加几个字节或跨编译器 ABI 兼容。
+2. **只检查 virtual function，却漏掉 destructor contract**：能通过 Base& 调用派生实现，不等于可以安全地通过 Base* delete。借用与拥有必须分开判断。
+3. **把所有函数都 virtual，或凭直觉判断性能**：虚函数可能增加间接分派、对象空间和代码体积；也可能被去虚化。固定固件优先评估静态策略，实时结论必须来自目标平台测量。
 
-### 5.1 真实变化轴与稳定边界
-
-Modem Middleware 的发送语义保持稳定，底层 transport 可变化：
-
-- 产品 A：UART。
-- 产品 B：USB CDC。
-- Host test：Fake transport。
-- Linux 版本：如果确有需求，可在受控边界加载插件。
-
-稳定契约是 Write 的输入 buffer、timeout、错误语义、最大 payload、调用上下文和 buffer 生命周期。变化轴是具体 transport 的实现方式。
-
-### 5.2 Strategy 的实现选择
-
-- **运行时替换真实存在**：使用 ByteTransport virtual interface；由 composition root 在启动时选择 UART / USB / Fake。
-- **固件构建期固定**：直接组合具体类型，或用 template / concept 做静态策略。
-- **只有一个实现且没有替换 / 测试需求**：保持简单，不要为了“未来可扩展”创建虚接口。
-
-Strategy 的意图不是“必须有 vtable”，而是把可变化的行为隔离在稳定契约后面。函数对象、模板、virtual 都可以承载策略；按变化发生的时间选择实现机制。
-
-### 5.3 Ownership / Borrow / Lifetime
-
-- composition root 拥有 UartTransport / UsbTransport。
-- ModemSender 保存 ByteTransport&，只借用，不负责 delete。
-- transport 先构造，sender 后构造；销毁顺序相反。
-- 若策略由 std::unique_ptr<ByteTransport> 拥有，基类必须允许安全的多态销毁，即 public virtual destructor。
-- 不因为 virtual 就引入 shared_ptr；只有确实存在多个独立 owner 时才讨论共享所有权。
-
-### 5.4 不需要的模式与过度设计
-
-- 不需要 Factory：只有一个启动期配置分支时，composition root 直接构造即可。
-- 不需要 Observer：今天没有异步事件订阅需求。
-- 不需要 Decorator：没有独立变化的日志 / 加密 / 计量行为需要动态叠加。
-- 不需要 Service Locator：required dependency 应显式注入。
-- 不需要无界插件注册：若 Linux 版本真的支持插件，必须定义最大数量、注册 / 注销、并发访问、卸载前 drain 和 ABI 版本；RTOS 固件优先静态注册表或编译期配置。
-
-## ⑥ Embedded / System Design：Modem Transport 的实时预算（约 6 分钟）
+## Embedded 边界与规范
 
 ~~~text
 Composition Root
@@ -308,7 +247,7 @@ Composition Root
 - 每个 packet 都创建一个 polymorphic 小对象，数量巨大且遍历频繁：先测量对象 RAM 与调用成本，再决定是否改成紧凑值类型或静态分派。
 - 不要把“去掉 virtual”作为没有测量证据的性能优化目标。
 
-## ⑦ 今日编码规范（MUST / SHOULD）
+### 编码规范
 
 ### MUST 1：允许通过基类销毁派生对象时，基类析构必须 public virtual
 
@@ -372,7 +311,7 @@ class PacketHeader {
 - 固定固件配置评估 template / concept；比较 Flash、RAM、编译时间与测试成本。
 - 不因为 virtual 自动引入 heap、Factory 或 shared_ptr。
 
-## ⑧ 可编译 Lab / 练习（约 13 分钟）
+## 可编译 Lab
 
 所有可修改程序都位于独立 .cpp，包含自己的 int main()；分别编译、分别运行。
 
@@ -447,13 +386,7 @@ derived_destructor_calls=1
 Base destructor contract is polymorphic-safe
 ~~~
 
-## ⑨ 三个常见坑
-
-1. **把 vtable 当成 C++ 标准规定的对象布局**：标准保证 virtual call 语义，不保证 vptr 的位置、vtable 的形状、对象增加几个字节或跨编译器 ABI 兼容。
-2. **只检查 virtual function，却漏掉 destructor contract**：能通过 Base& 调用派生实现，不等于可以安全地通过 Base* delete。借用与拥有必须分开判断。
-3. **把所有函数都 virtual，或凭直觉判断性能**：虚函数可能增加间接分派、对象空间和代码体积；也可能被去虚化。固定固件优先评估静态策略，实时结论必须来自目标平台测量。
-
-## ⑩ 检查题
+## 自测与设计题
 
 ### 知识 / 代码检查
 
@@ -482,10 +415,3 @@ Base destructor contract is polymorphic-safe
 需求变化 → 识别变化轴 → 建立稳定行为契约 → 判断是否需要运行时选择 → 选择 virtual 或 template / concept → 设计 owner / borrow / lifetime → 选择正确析构策略 → 测量 RAM / Flash / WCET → 检查 task / ISR / timeout / teardown → Code Review。
 
 **核心结论：virtual 提供运行时行为分派；vtable 是常见实现模型而非标准布局承诺；虚析构解决多态销毁契约。它们都不能替代 ownership、lifetime、ABI 与实时预算设计。**
-
-## 参考
-
-- Marc Gregoire, *Professional C++, Sixth Edition*, Chapter 10 · Discovering Inheritance Techniques，The Truth about virtual，pp.366–369。
-- [O’Reilly：Chapter 10 · Discovering Inheritance Techniques](https://www.oreilly.com/library/view/professional-c-6th/9781394193172/c10.xhtml)
-- [Wiley：Professional C++, 6th Edition](https://www.wiley.com/en-us/Professional%2BC%2B%2B%2C%2B6th%2BEdition-p-9781394193202)
-- 仓库扩展：[Strategy 与行为模式](../patterns/03-behavioral-patterns.md#策略strategy) · [Ownership 与 Smart Pointers](../patterns/ownership-and-smart-pointers.md)

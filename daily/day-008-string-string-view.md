@@ -1,55 +1,8 @@
 # Day 08 · std::string 与 std::string_view：所有权、借用与零拷贝文本接口
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：std::string 是拥有者。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| `constexpr` | **C++11** | C++14 放宽函数体限制；C++20 继续扩展可用于常量求值的操作。声明不保证每次调用都在编译期执行。 |
-| `nullptr` | **C++11** | 空指针字面量；不要与整数 0 的类型混为一谈。 |
-| `enum class` | **C++11** | 有作用域枚举。 |
-| 结构化绑定 | **C++17** | 如 `auto [a, b] = value;`。 |
-| `auto` 类型推导 | **C++11** | C++14 才支持普通函数返回类型推导；C++20 才支持 `auto` 形参的简写函数模板。 |
-| 原始字符串字面量 | **C++11** | 如 `R"(text)"`；不负责字符编码转换。 |
-| `std::string_view` | **C++17** | 非拥有视图；其 `starts_with` / `ends_with` 是 C++20 新增。 |
-| `string` / `string_view` 的前后缀检查 | **C++20** | `starts_with` / `ends_with`。 |
-| `std::optional` / `std::nullopt` | **C++17** | 可选值；不自带错误原因。 |
-| `std::from_chars` / `std::to_chars` | **C++17** | 整数及浮点重载均在 C++17 标准化；旧标准库的浮点支持可能滞后。 |
-| `std::span` | **C++20** | 连续序列的非拥有视图；不自动延长底层对象生命周期。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-std::string 与 std::string_view：所有权、借用与零拷贝文本接口
-
-**Chapter 2 · Strings and String Views**
-
-今天从第一周的 C→C++ 基础迁移进入字符串主题：重点不是“会拼字符串”，而是区分 std::string 的拥有语义与 std::string_view 的借用语义，并把生命周期思维带入 Modem AT 命令与协议解析。
-
-## ① 今日阅读范围 · 5 分钟
-
-### 新手起步：先知道今天在解决什么
-
-先问结果是否要保存，再决定使用拥有型字符串还是视图。视图复制的是位置和长度，底层字符不会因此多活一会儿。
-
-**前置检查：** 先能解释 [Day 4](day-004-references-parameter-passing.md)、[Day 5](day-005-pointers-nullptr-bounds.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-阅读 Chapter 2 开头及 std::string / std::string_view 相关部分。带着三个问题：谁拥有字符内存？是否需要复制？view 的生命周期由谁保证？
-
-## ② 昨日复习 · 5 分钟
-
-- std::span 相比 (pointer,length) 为什么更适合表达缓冲区借用？
-
-- enum class 为什么比整数状态码更利于编译器检查？
-
-- 为什么 static_cast 的显式不等于转换一定安全？
-
-## ③ 核心概念 · 15 分钟
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -63,7 +16,7 @@ std::string 与 std::string_view：所有权、借用与零拷贝文本接口
 3. 解析 RSSI、BER。
 4. 对照正常与非法响应的断言。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 std::string 是拥有者
 
@@ -91,7 +44,8 @@ std::string_view Bad() {
 }
 ```
 view 的生命周期不能超过它观察的数据。
-## ④ C vs Modern C++ · 10 分钟
+
+## C vs Modern C++
 
 C 风格
 
@@ -110,7 +64,15 @@ bool IsOkResponse(std::string_view response) {
 }
 ```
 
-## ⑤ 今日编码规范 · 10 分钟
+## 常见坑
+
+- 把 `string_view` 当成拥有者，导致悬空指针。
+
+- 假设 `data()` 一定以 NUL 结尾；子视图不保证 C 字符串语义。
+
+- 为了“零拷贝”牺牲生命周期安全；先正确，再测量。
+
+## Embedded 边界与规范
 
 绑定三条规则：显式表达意图、非拥有访问明确为借用、接口保持小而清晰。
 
@@ -129,7 +91,7 @@ Status ParseResponse(std::string_view response, StorageMode storage_mode);
 
 若函数只解析、不保存，进一步简化为 Status ParseResponse(std::string_view response);
 
-## ⑥ 20 分钟实验：Modem AT Response Parser
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -209,20 +171,12 @@ g++ -std=c++23 -Wall -Wextra -Wconversion -Wpedantic examples/day-008/main.cpp -
 /tmp/day-008
 ```
 
-## ⑦ 三个常见坑 · 5 分钟
-
-- 把 `string_view` 当成拥有者，导致悬空指针。
-
-- 假设 `data()` 一定以 NUL 结尾；子视图不保证 C 字符串语义。
-
-- 为了“零拷贝”牺牲生命周期安全；先正确，再测量。
-
-## ⑧ 检查题 · 5 分钟
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 从函数返回局部 `string` 的视图安全吗？
 
 <details>

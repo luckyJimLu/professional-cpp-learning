@@ -1,48 +1,8 @@
 # Day 44 · 避免合并不相关或逻辑独立的概念
 
-<!-- cpp-standards:start -->
-## 本课涉及的 C++ 标准
+> **一句话结论**：Modem 常同时需要 AT framing、UART、retry 和 logging，但这些概念变化原因不同：。
 
-以下按正文与配套 `.cpp` 示例中出现的特性标注首次标准化版本，不代表整份程序的最低编译版本。仓库主 Lab 统一使用 C++23。
-
-| 特性 | 首次标准化 | 版本边界 |
-| --- | --- | --- |
-| 列表初始化 | **C++11** | 包括直接列表初始化；窄化检查及 initializer_list 优先规则须单独注意。 |
-| `= default` / `= delete` | **C++11** | 显式默认化与删除函数。 |
-| `constexpr` | **C++11** | C++14 放宽函数体限制；C++20 继续扩展可用于常量求值的操作。声明不保证每次调用都在编译期执行。 |
-| `enum class` | **C++11** | 有作用域枚举。 |
-| `override` / `final` | **C++11** | 用于虚函数覆盖检查、限制覆盖或继承。 |
-| `[[nodiscard]]` | **C++17** | 带说明字符串的形式从 C++20 起可用。 |
-| `<cstdint>` 固定宽度整数 | **C++11** | 精确宽度类型仅在实现提供对应整数类型时存在。 |
-| `std::array` | **C++11** | 固定大小容器。 |
-| `std::chrono` | **C++11** | 如 duration、time_point、steady_clock；不是所有 chrono 后增 API 都属于 C++11。 |
-| chrono 时长字面量 | **C++14** | 如 `100ms`；需要相应头文件与 `std::chrono_literals`。 |
-| `std::span` | **C++20** | 连续序列的非拥有视图；不自动延长底层对象生命周期。 |
-
-版本差异、旧机制与工具链检查见 [C++ 标准来源速查](../docs/cpp-feature-standards.md)。
-<!-- cpp-standards:end -->
-
-## ① 今日章节与建议阅读范围（5 分钟）
-
-### 新手起步：先知道今天在解决什么
-
-将发送一次与决定是否重试分开。重试策略可以改变，底层发送只需报告一次操作的结果，两者不能混成无限循环。
-
-**前置检查：** 先能解释 [Day 24](day-024-coupling-cohesion-dependencies.md)、[Day 30](day-030-composition-object-responsibilities.md)、[Day 41](day-041-reuse-contracts-components.md)、[Day 43](day-043-structure-code-for-optimal-reuse.md) 的核心例子；不必先掌握整本教材。
-
-**本课最低完成目标：** 能按下面的步骤说明示例如何得到结果，并独立完成一项小修改；高级模式与平台性能分析可第二遍再读。新增导读和拓展练习不计入原有约 60 分钟安排，可分两次完成。
-
-继续 Chapter 6 · **Designing for Reuse**，按教材顺序学习 **Avoid Combining Unrelated or Logically Separate Concepts**（约 p.201 起）。
-
-Day 43 从依赖方向讨论代码结构；今天进一步看复用失败的高频根因：一个组件把协议、传输、重试、日志、持久化等逻辑绑成一个不可拆整体。可复用组件应围绕一个清晰概念建立边界，让调用者只为真正需要的能力付出依赖成本。
-
-## ② 昨日复习 3 问（5 分钟）
-
-1. 为什么 `app -> middleware -> contract <- platform adapter` 更容易跨平台？
-2. 公共头文件为什么也是复用成本的一部分？
-3. 哪些信号说明 retry 应从 protocol component 中拆出？
-
-## ③ 核心概念（12 分钟）
+## 核心概念与代码
 
 ### 先用白话建立概念
 
@@ -57,7 +17,7 @@ Day 43 从依赖方向讨论代码结构；今天进一步看复用失败的高�
 4. 核对记录的尝试数。
 5. 检查零次预算被拒绝。
 
-先尝试口头预测，再到第⑥节运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
+先尝试口头预测，再到「可编译 Lab」运行。下面原有概念、图示与接口对照用于解释这些步骤，短代码片段不一定能单独编译；完整程序以本课 `main.cpp` 为准。
 
 ### 1. 一起使用，不代表属于同一个 abstraction
 
@@ -93,7 +53,7 @@ Logger <--------- optional observation
 
 职责拆分并不意味着运行时必须动态分配。对象可以静态/栈上构造，通过引用组合；这样既保持零 heap 路径，又能独立测试 protocol、transport 与 policy。
 
-## ④ C 写法 vs Modern C++（8 分钟）
+## C vs Modern C++
 
 C 项目常见“大上下文”：
 
@@ -123,7 +83,13 @@ private:
 
 retry、logging、history 可以在需要它们的层组合，而不是成为 `AtClient` 的永久依赖。
 
-## ⑤ 今日编码规范（8 分钟）
+## 常见坑
+
+1. **把同时发生误认为同一职责**：发送时会记录日志，不代表 transport 必须拥有 logger。
+2. **拆类但不拆依赖**：文件变多了，所有类仍 include HAL/logger/flash，耦合并没有下降。
+3. **为了通用而引入复杂 service locator**：表面减少参数，实际隐藏依赖、生命周期和实时成本。
+
+## Embedded 边界与规范
 
 ### MUST：一个 reusable component 不得强制携带无关依赖
 
@@ -162,7 +128,7 @@ private:
 
 推荐：required borrow 使用引用，owner 保持单一；实时路径使用有界循环和固定容量数据。
 
-## ⑥ 可编译实验 / 练习（15 分钟）
+## 可编译 Lab
 
 ### 第一次做：先运行，再只改一件事
 
@@ -214,18 +180,12 @@ public:
 5. retry 次数有明确上界；
 6. required dependency 使用引用表达 borrow。
 
-## ⑦ 3 个常见坑（3 分钟）
-
-1. **把同时发生误认为同一职责**：发送时会记录日志，不代表 transport 必须拥有 logger。
-2. **拆类但不拆依赖**：文件变多了，所有类仍 include HAL/logger/flash，耦合并没有下降。
-3. **为了通用而引入复杂 service locator**：表面减少参数，实际隐藏依赖、生命周期和实时成本。
-
-## ⑧ 检查题（4 分钟）
+## 自测与设计题
 
 ### 分层自测：从解释到判断
 
 1. **理解：** 不看代码，用三句话复述本课示例的输入、关键步骤和结果。
-2. **应用：** 说明第⑥节小改动的预期，以及实际结果是否符合预期。
+2. **应用：** 说明「可编译 Lab」小改动的预期，以及实际结果是否符合预期。
 3. **辨析：** 重试三次是否自动保证总耗时有界？
 
 <details>
@@ -265,7 +225,3 @@ public:
 - [ ] ISR 最小化，未用 volatile 代替同步
 - [ ] retry/timeout/容量没有裸 magic number
 - [ ] 空输入、最大长度、失败次数、timeout 边界已覆盖
-
-## 下一步
-
-Day 45 按教材顺序进入 **Use Templates for Generic Data Structures and Algorithms**，学习何时把类型差异提升为编译期参数，以及如何避免为了“泛型”制造不必要复杂度。

@@ -1,37 +1,8 @@
 # Day 88 · Building Classes with Inheritance：从 Base Subobject 到真实的 Is-a 契约
 
-> **主教材**：Marc Gregoire, *Professional C++, Sixth Edition*（C++23），Chapter 10 · Discovering Inheritance Techniques。  
-> **辅教材**：Dmitri Nesteruk, *Design Patterns in Modern C++*；仓库 patterns/README.md、patterns/ownership-and-smart-pointers.md。  
-> **本课边界**：先掌握继承扩展与 base / derived 的访问视角；今天不提前展开 virtual override、多态析构和多继承。  
-> **预计用时**：60 分钟。
+> **一句话结论**：UartPort 对象中包含一个 Device base subobject，以及 UartPort 自己声明的成员。
 
-## ① 今日章节与建议阅读范围（约 8 分钟）
-
-Chapter 9 已按仓库实际进度完成。今天进入 Chapter 10，严格从本章第一个主题开始：
-
-- **Chapter 10 · Discovering Inheritance Techniques**，全章 pp.357–419。
-- 今日小节：**Building Classes with Inheritance** → **Extending Classes**。
-- 建议阅读：从本章开头读到 **A Client’s View of Inheritance** 与 **A Derived Class’s View of Inheritance**；建议范围约 pp.357–362。
-- 阅读时重点标记：public inheritance 的含义、base subobject、派生类能访问什么、调用者通过 base view 能看到什么。
-- **Preventing Inheritance**（用 final 明确关闭继承扩展）纳入今天阅读；**Overriding Member Functions** 留待后续课程，不在今天抢跑。
-
-章节顺序可在 [O’Reilly 的 Chapter 10 目录](https://www.oreilly.com/library/view/professional-c-6th/9781394193172/c10.xhtml)核对；Wiley 将 Chapter 10 标为 pp.357–419。
-
-**60 分钟安排**：阅读 8 分钟 → 昨日复习 5 分钟 → 机制与对照 18 分钟 → 设计映射和 Embedded 约束 14 分钟 → Lab / 修复练习 10 分钟 → 检查题 5 分钟。
-
-## ② 昨日复习 3 问（约 5 分钟）
-
-1. Day 87 的 PImpl 中，为什么 std::unique_ptr<Impl> 的析构通常要在 Impl 完整定义之后实现？
-2. PImpl 隐藏的是对象表示与实现依赖；它是否自动让一个类成为 polymorphic interface？为什么？
-3. 一个 AT Command Channel 需要使用 UART 的 Write()，是否意味着它应该 public inherit UartDriver？
-
-**复习要点：**
-
-- PImpl 是 implementation-hiding idiom，不等于 GoF Bridge，也不等于运行时多态。
-- unique_ptr 说明谁拥有对象；引用成员说明谁借用依赖。
-- “复用一段代码”不是 public inheritance 的充分理由；先判断 is-a 是否真实成立。
-
-## ③ 核心概念：继承扩展、Base Subobject 与访问视角（约 10 分钟）
+## 核心概念与代码
 
 ### 3.1 继承不是把两个对象拼在一起
 
@@ -130,7 +101,9 @@ base 必须通过派生类的成员初始化列表初始化。不能等派生类
 - public inheritance 还提供 derived-to-base 转换能力，这本身就是调用者可依赖的 API 承诺。
 - 真正需要 runtime replacement 时，再评估 virtual interface；固定固件类型已知时，直接 composition 或 template / concept 可能更简单。
 
-## ④ C 写法 vs Modern C++（约 8 分钟）
+> **边界小注**：今天不需要强行套入 GoF 模式。继承是语言机制；真正要决定的是关系是否稳定。
+
+## C vs Modern C++
 
 ### 4.1 C：显式嵌入公共结构
 
@@ -191,37 +164,13 @@ class UartPort final : public Device {
 
 **判断重点：** C++ 继承增加的是类型关系与访问规则，不是自动获得“可替换的运行时插件”。如果只是拥有一个 UART driver，C++ composition 通常比继承更准确。
 
-## ⑤ 设计模式映射：Is-a、Composition 与模式克制（约 7 分钟）
+## 常见坑
 
-今天不需要强行套入 GoF 模式。继承是语言机制；真正要决定的是关系是否稳定。
+1. **把继承访问方式写成默认值**：class Derived : Base 默认是 private inheritance。需要 is-a 时明确写 public。
+2. **把 protected 当作“给子类方便使用的 public”**：protected data 会让所有派生类依赖 base 的内部表示。优先 private data + 小型受控操作。
+3. **把实现复用误判成 is-a**：AT Channel 使用 UART Driver，不是 UART Driver。public inheritance 会泄漏低层 API、放大变化面，并可能绕过状态机；composition 更准确。
 
-### 5.1 真实变化轴与稳定边界
-
-- UartPort is-a Device：如果所有设备都具有稳定的设备 ID、启用状态和共同契约，public inheritance 可以表达真实 is-a。
-- AtCommandChannel uses-a UartDriver：AT 协议通道不是 UART driver。它需要调用 driver 的能力，但不应该继承 driver 的全部 API。
-- UartDriver 的 Reset / Configure / DMA 控制不应因为代码复用而暴露到 AT 协议调用者。
-
-### 5.2 今天哪些 Pattern 不需要？
-
-| 候选 | 今天是否需要 | 原因 |
-|---|---|---|
-| Strategy | 否 | 今天没有运行时可替换算法；先保持简单 |
-| Template Method | 否 | 还没有需要基类固定流程 + virtual hook 的变化轴 |
-| Factory | 否 | 对象创建没有多种产品族或运行时选择 |
-| Adapter | 可能在后续 HAL 适配场景使用 | 只有旧 C API 与稳定 transport contract 不匹配时才建立 |
-| Composition / Dependency Injection | **需要** | AT Channel 必需借用 UART 能力，但不应成为 UART 的子类型 |
-
-### 5.3 Ownership / Borrow / Lifetime
-
-- UartPort 完整对象拥有自己的 base subobject；不需要额外 unique_ptr<Device>。
-- const Device& 是对完整 UartPort 的借用视图；引用不能超过 UartPort 的生命周期。
-- AtCommandChannel 若持有 UartDriver&，它只是 borrower；composition root 必须先创建 driver，再创建 channel，销毁顺序相反。
-- 不要为了 public inheritance 或 base reference 机械引入 shared_ptr。
-- 今天没有异步 callback；如果后续把命令发送改为异步，必须另行定义消息 buffer owner、callback target lifetime、取消、unregister 与 in-flight drain。
-
-**模式滥用信号：** 为了复用 Write() 而让协议层 public inherit driver；为了“可扩展”给每个 base 增加虚函数；为了让 base pointer 可存储而把唯一资源改成 shared_ptr。
-
-## ⑥ Embedded / System Design：RTOS Driver 与 Modem Middleware（约 7 分钟）
+## Embedded 边界与规范
 
 ### 6.1 适合继承的窄范围
 
@@ -270,7 +219,7 @@ AT Channel 需要 UART 写入能力，但它不应继承 Reset、DMA 配置、�
 
 Device 的公共状态可以在 host test 中验证；真正的 UART / SPI 行为应留在独立 driver contract 后面。测试不需要构造真实寄存器，也不应该为了替换硬件而把整个应用层做成深层继承树。
 
-## ⑦ 今日编码规范（MUST / SHOULD）
+### 编码规范
 
 ### MUST 1：public inheritance 必须表达真实 is-a
 
@@ -333,7 +282,7 @@ class Device {
 - 允许通过 public base pointer / std::unique_ptr<Base> 销毁：base destructor 必须 public virtual。
 - final 用于明确关闭没有真实扩展需求的 concrete leaf；不要把它当成默认装饰。
 
-## ⑧ 可编译 Lab / 练习（约 10 分钟）
+## 可编译 Lab
 
 所有可修改代码都在独立 .cpp 中，包含自己的 int main()；先运行观察，再重构。不要把两个文件一起编译成一个程序。
 
@@ -389,13 +338,7 @@ Starter 是**逻辑 / 设计违规但可编译运行**的版本。先观察：
 
 完成标准：重构后独立编译运行；低层 reset 不能绕过协议状态检查；解释 public inheritance 与 composition 的语义差异。
 
-## ⑨ 三个常见坑
-
-1. **把继承访问方式写成默认值**：class Derived : Base 默认是 private inheritance。需要 is-a 时明确写 public。
-2. **把 protected 当作“给子类方便使用的 public”**：protected data 会让所有派生类依赖 base 的内部表示。优先 private data + 小型受控操作。
-3. **把实现复用误判成 is-a**：AT Channel 使用 UART Driver，不是 UART Driver。public inheritance 会泄漏低层 API、放大变化面，并可能绕过状态机；composition 更准确。
-
-## ⑩ 检查题
+## 自测与设计题
 
 ### 知识 / 代码检查
 
@@ -420,10 +363,3 @@ Starter 是**逻辑 / 设计违规但可编译运行**的版本。先观察：
 需求变化 → 识别变化轴 → 检查 is-a 是否真实 → 确定 base contract → 选择 public inheritance 或 composition → 设计 owner / borrow / lifetime → 检查构造、析构、RTOS context 与 WCET → Code Review。
 
 **核心结论：public inheritance 是对调用者作出的可替换性承诺，不是代码复用快捷键；先证明 is-a，再决定继承。**
-
-## 参考
-
-- Marc Gregoire, *Professional C++, Sixth Edition*, Chapter 10 · Discovering Inheritance Techniques，pp.357–419。
-- [Wiley：Professional C++, 6th Edition](https://www.wiley.com/en-us/Professional%2BC%2B%2B%2C%2B6th%2BEdition-p-9781394193202)
-- [O’Reilly：Chapter 10 · Discovering Inheritance Techniques](https://www.oreilly.com/library/view/professional-c-6th/9781394193172/c10.xhtml)
-- 仓库扩展：[Design Patterns 工程化指南](../patterns/README.md) · [Ownership 与 Smart Pointers](../patterns/ownership-and-smart-pointers.md)

@@ -1,43 +1,8 @@
 # Day 76 · Object Destruction：析构顺序、RAII 与可控 Teardown
 
-> **日期**：2026-11-09  
-> **主教材**：Marc Gregoire, *Professional C++, Sixth Edition*（C++23），Chapter 8 · *Gaining Proficiency with Classes and Objects*，p.286 起 · **Object Destruction**。建议读完该小节，并在原书下一标题处停止；不提前展开后续 assignment operator 内容。  
-> **前置课程**：[Day 75 · Summary of Compiler-Generated Constructors](day-075-summary-compiler-generated-constructors.md)；[Day 70 · Constructor Initializer Lists and Member Initialization Order](day-070-constructor-initializer-list-member-order.md)。  
-> **辅教材**：Dmitri Nesteruk, *Design Patterns in Modern C++*。今天使用 RAII、Composition 与 Adapter 的工程思想；RAII 是 C++ 资源管理惯用法，不把它误称为 GoF 模式。
+> **一句话结论**：析构函数名称是 ~TypeName()，没有返回类型、没有参数，同一个类不能通过参数列表重载多个析构函数。
 
-**今天要回答的问题：对象生命周期结束时，谁负责清理资源？多个成员互相依赖时，怎样保证析构顺序不会先销毁被依赖对象？**
-
-**学习目标**：识别析构函数的调用时机与顺序；理解析构函数体、成员和基类的销毁顺序；判断多态基类是否需要 virtual destructor；区分“显式、可失败的 Stop/Close”与“不可失败的析构兜底”；为 callback registration、transport 和硬件资源设计安全 teardown。
-
-**60 分钟安排**：阅读 7 分钟 → 复习 4 分钟 → 概念 15 分钟 → C/C++ 对照 5 分钟 → 设计映射 6 分钟 → Embedded 场景 7 分钟 → 规范 4 分钟 → Lab/练习 9 分钟 → 常见坑 2 分钟 → 检查题 1 分钟。
-
----
-
-## ① 今日章节与建议阅读范围（7 分钟）
-
-**Chapter 8，p.286 起：Object Destruction。** 以原书该小节为准，读完析构函数与对象销毁相关内容，在下一个小节标题处停止。仓库 Day 75 已把本节标为 Chapter 8 的下一主题；今天不跳到 assignment operator。
-
-阅读时标记五件事：
-
-1. 析构函数的声明形式，以及它与构造函数的区别；
-2. 自动对象、动态对象、临时对象和静态对象分别在什么时候结束生命周期；
-3. 一个完整对象销毁时，析构函数体、成员和基类按什么顺序执行；
-4. 通过基类指针删除派生对象时，为什么需要虚析构函数；
-5. 析构函数为什么不适合承担可能失败、需要 timeout 或可能阻塞的业务操作。
-
-**阅读边界**：今天关注 destruction 与 teardown 的责任边界。Move constructor / move assignment 的完整规则仍留给 Chapter 9；这里只提醒：user-declared destructor 会影响编译器隐式生成 move special members 的规则，不在本课提前展开。
-
-## ② 昨日复习 3 问（4 分钟）
-
-承接 Day 75：
-
-1. **核心机制**：编译器生成的 copy constructor 对 raw pointer 成员做了什么？它会自动复制指向的数据吗？
-2. **工程判断**：一个类包含 std::unique_ptr<Buffer>，为什么默认复制能力会被限制？这与“对象是否应该共享资源”有什么关系？
-3. **代码细节**：std::is_copy_constructible_v<T> 为 true，是否足以证明复制 T 不会 double-release？还需要检查哪些语义？
-
-复习要点：memberwise copy 复制成员语义；raw pointer 只复制地址；unique_ptr 表达唯一所有权并自然阻止复制；type traits 检查表达式能力，不证明运行期资源语义。
-
-## ③ 核心概念：Object Destruction（15 分钟）
+## 核心概念与代码
 
 ### 1. 析构函数是对象生命周期结束时的清理入口
 
@@ -143,7 +108,9 @@ std::shared_ptr 的最后一个 strong owner 释放时会销毁被管理对象�
 
 为类手写 destructor 不只是增加清理代码。它还会影响编译器隐式生成 move constructor / move assignment 的规则。今天先记住这个风险：**不要为了日志而给每个类机械添加自定义 destructor。** 优先 Rule of Zero，让 RAII 成员完成清理；完整 move 规则按 Chapter 9 学习。
 
-## ④ C 写法 vs Modern C++（5 分钟）
+> **边界小注**：**真实变化轴**：底层 HAL / OS 句柄的释放方式可能因平台而异；callback registration 与 transport 有先后依赖；Stop 可能失败或超时。稳定边界是资源 owner 的生命周期与显式状态转换。
+
+## C vs Modern C++
 
 ### C：资源创建与销毁依赖调用方配对
 
@@ -197,36 +164,13 @@ private:
 
 RAII 不是“析构里做所有事”。正确做法是让 owner 自动保证资源最终进入安全状态，同时把可失败、需要 timeout 的流程保留为显式 API。
 
-## ⑤ 设计模式映射：RAII、Composition 与 Adapter（6 分钟）
+## 常见坑
 
-**真实变化轴**：底层 HAL / OS 句柄的释放方式可能因平台而异；callback registration 与 transport 有先后依赖；Stop 可能失败或超时。稳定边界是资源 owner 的生命周期与显式状态转换。
+1. **误把 destructor 当作可失败的 Close API**：析构没有返回值；超时、flush、网络关闭等应显式执行并检查 Status，析构只兜底。
+2. **成员依赖顺序写反**：成员按声明顺序构造、逆序销毁；borrower 的析构若访问 owner，owner 必须先声明、后销毁。
+3. **以为注销 callback 就代表没有 callback 正在运行**：unregister 只阻止未来注册/派发不等于 in-flight 已完成；必须定义同步、drain、timeout 和线程上下文。
 
-| 设计问题 | 推荐做法 | 是否需要 GoF Pattern |
-|---|---|---|
-| C HAL handle 需要析构释放 | 小型 RAII wrapper | 可用 Adapter 隔离 C API；不需要复杂 Factory |
-| callback 注册必须先于 transport 销毁而注销 | 独立 registration guard + Composition | 不需要为了它构造完整 Observer 框架 |
-| 多平台 close API 不同 | HAL Adapter | 只有真实平台变化轴存在时才引入 |
-| Stop 需要 timeout / retry | 显式生命周期 API + Status | 不需要 State Pattern，除非状态转换规则已经复杂且独立变化 |
-
-**Ownership / Borrow / Lifetime**：
-
-- ModemService 拥有 FakeTransport 与 registration guard；
-- CallbackRegistration 借用 FakeTransport，所以 transport 必须比 registration 活得更久；
-- callback 捕获 this 时，必须先 unregister/cancel，再等待 in-flight callback 退出，最后才销毁对象；仅仅把 token 析构了，不一定代表异步执行中的 callback 已经停止；
-- 不要用 shared_ptr 让 transport 与 callback 互相延长生命周期来掩盖 teardown 顺序；先明确单一 owner、borrow 和 teardown contract。
-
-**为什么今天不使用 Observer / Factory / Strategy**：今天的核心是资源生命周期，而不是多种算法或运行时创建策略。Observer 会增加订阅表、并发回调、注销与 in-flight 管理成本；Factory 不会修复析构顺序；Strategy 也不是处理资源释放的工具。小型 RAII registration token + Composition 已足够。
-
-设计检查顺序：
-
-~~~text
-需求变化 → 找出资源与依赖 → 确定唯一 owner / borrow
-→ 排列成员声明顺序 → 设计显式 Stop(timeout)
-→ 设计 no-throw destructor fallback
-→ 验证 callback unregister / in-flight drain / teardown
-~~~
-
-## ⑥ Embedded / System Design：RTOS Modem Driver teardown（7 分钟）
+## Embedded 边界与规范
 
 假设 ModemService 由一个控制 task 拥有，内部包含 UART transport、DMA channel lease 和 callback registration。
 
@@ -249,7 +193,7 @@ RAII 不是“析构里做所有事”。正确做法是让 owner 自动保证�
 - **错误传播**：可失败 shutdown 通过 Status 返回给管理 task；析构 fallback 不抛异常、不无限等待，只能做安全、幂等、有界的兜底动作。
 - **硬件可替换性**：FakeTransport 可在 host test 中验证生命周期顺序；实际 HAL Adapter 只在平台边界处理寄存器、IRQ 和 RTOS API。
 
-## ⑦ 今日编码规范（4 分钟）
+### 编码规范
 
 ### MUST 1：析构函数必须 no-throw、非阻塞、有界
 
@@ -263,7 +207,7 @@ RAII 不是“析构里做所有事”。正确做法是让 owner 自动保证�
 
 错误：先声明 callback guard，后声明它借用的 transport，导致 reverse destruction 先销毁 transport。推荐先声明 owner/dependency，再声明 borrower/registration；评审时同时检查构造顺序、析构顺序与 callback in-flight drain。
 
-## ⑧ 可编译 Lab / 练习（9 分钟）
+## 可编译 Lab
 
 所有源码都是独立编译单元，各自包含 int main()，必须分别编译运行。
 
@@ -335,13 +279,7 @@ order violation observed: true
 4. 重新编译运行，预期变为 callback unregistered while transport is alive，且 order violation observed: false；
 5. 解释为什么 LifetimeProbe 必须比 ModemService 活得更久，以及真实异步 callback 还需要 in-flight drain，不能只依赖析构顺序。
 
-## ⑨ 3 个常见坑（2 分钟）
-
-1. **误把 destructor 当作可失败的 Close API**：析构没有返回值；超时、flush、网络关闭等应显式执行并检查 Status，析构只兜底。
-2. **成员依赖顺序写反**：成员按声明顺序构造、逆序销毁；borrower 的析构若访问 owner，owner 必须先声明、后销毁。
-3. **以为注销 callback 就代表没有 callback 正在运行**：unregister 只阻止未来注册/派发不等于 in-flight 已完成；必须定义同步、drain、timeout 和线程上下文。
-
-## ⑩ 检查题（1 分钟）
+## 自测与设计题
 
 ### Q1 · 知识检查
 
