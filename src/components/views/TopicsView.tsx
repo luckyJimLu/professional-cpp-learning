@@ -89,25 +89,23 @@ export function TopicsView() {
     return (
       <div className="topics-page-view topics-catalog">
         <header className="page-header topics-page-header">
-          <h1>专题知识库</h1>
-          <p className="page-description">
-            先选一个专题，沿着目录深入。随时回到上次阅读的位置。
-          </p>
+          <h1>专题</h1>
+          <p className="page-description">按领域浏览专题与源码精读。</p>
         </header>
         {loadError ? (
           <div className="topic-notice" role="alert">
-            <p>专题目录加载失败，请检查网络后重试。</p>
+            <p>专题目录加载失败。</p>
             <button
               type="button"
               className="ghost-button"
               onClick={retryCatalog}
             >
-              重新加载
+              重试
             </button>
           </div>
         ) : (
           <p className="product-loading" role="status">
-            正在加载专题知识库…
+            正在加载…
           </p>
         )}
       </div>
@@ -131,14 +129,12 @@ export function TopicsView() {
   return (
     <div className="topics-page-view topics-catalog">
       <header className="page-header topics-page-header">
-        <h1>专题知识库</h1>
-        <p className="page-description">
-          先选一个专题，沿着目录深入。随时回到上次阅读的位置。
-        </p>
+        <h1>专题</h1>
+        <p className="page-description">按领域浏览专题与源码精读。</p>
       </header>
       {path && (
         <p className="topic-notice" role="status">
-          这篇文章暂未收录，请从下面的专题目录继续浏览。
+          暂未收录该文章，请从下方选择。
         </p>
       )}
       <div className="topics-catalog-controls">

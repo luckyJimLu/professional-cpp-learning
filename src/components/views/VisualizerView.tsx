@@ -40,8 +40,8 @@ export function VisualizerView() {
     >
       {!isEmbed && (
         <PageHeader
-          title="C++ 对象生命周期可视化"
-          description="逐步回放 C++ 对象在栈与堆上的生命周期，观察智能指针所有权转移、作用域销毁与悬挂指针。"
+          title="生命周期可视化"
+          description="回放栈/堆对象生命周期与智能指针所有权。"
         />
       )}
 

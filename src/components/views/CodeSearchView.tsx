@@ -133,7 +133,7 @@ export function CodeSearchView() {
     <div className="search-page-container">
       <PageHeader
         title="代码搜索"
-        description="查找函数、类型或关键字，查看原文件行号，或将示例带入实验工作区。"
+        description="按符号或关键字检索源码与示例。"
       />
       <form
         className="search-clean-form"

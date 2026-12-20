@@ -65,8 +65,8 @@ export function SlidesView() {
     return (
       <div className="slides-page reading-page">
         <PageHeader
-          title="架构与设计模式课件"
-          description="配套工程蓝图风格的交互式幻灯片，深入剖析 C++ 语言机制、依赖管理、设计模式与架构权衡。"
+          title="课件"
+          description="工程蓝图幻灯片与要点对照。"
         />
         {loadError ? (
           <div className="topic-notice" role="alert">
@@ -147,8 +147,8 @@ export function SlidesView() {
   return (
     <div className="slides-page reading-page">
       <PageHeader
-        title="架构与设计模式课件"
-        description="配套工程蓝图风格的交互式幻灯片，深入剖析 C++ 语言机制、依赖管理、设计模式与架构权衡。支持单页演示、缩略图总览、大纲对照及 Slidev 运行时联动。"
+        title="课件"
+        description="工程蓝图幻灯片与要点对照。"
       />
 
       {/* 顶部工具栏：课次选择与视图切换 */}

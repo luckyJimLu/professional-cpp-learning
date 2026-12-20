@@ -35,14 +35,14 @@ export function GuidelinesView() {
     <div className="reading-page guidelines-page">
       <PageHeader
         title="编码规范"
-        description="复习类型安全、资源管理与嵌入式开发中的编码规范，结合评审清单与每日实验落地。"
+        description="Embedded C++ 类型安全、资源管理与评审基线。"
       />
       <div className="guidelines-layout">
         <aside className="guidelines-aside" aria-label="规范目录与扩展阅读">
           {headings.length > 0 && (
             <details ref={indexRef} className="reading-index">
               <summary>
-                <span>查找规范章节</span>
+                <span>目录</span>
                 <span className="reading-index-count">
                   {headings.length} 节 ▾
                 </span>
@@ -74,12 +74,10 @@ export function GuidelinesView() {
           <div className="guidelines-related-card">
             <span className="page-eyebrow">配套资源</span>
             <a href="?view=topics&topic=guidelines/review-rubric.md">
-              <strong>五项评审与规则案例 →</strong>
-              <span>对照反例、推荐写法与例外条件</span>
+              <strong>评审案例 →</strong>
             </a>
             <a href="?view=topics&topic=docs/content-map.md">
-              <strong>课程与规范对照索引 →</strong>
-              <span>按规则定位对应课程与可运行实验</span>
+              <strong>规范对照索引 →</strong>
             </a>
           </div>
         </aside>
