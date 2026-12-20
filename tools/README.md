@@ -17,6 +17,7 @@ tools/
 ├── check-booklets.py        # 校验小册子结构与编译内联自测例子
 ├── check-course.py          # 课程内容完整性与代码契约检查
 ├── check-examples.py        # 编译并运行全部独立 C++23 示例
+├── check-mermaid.py         # 静态预检 Markdown 中的 Mermaid 代码块
 ├── check-migration.py       # 校验迁移文件的 SHA-256 哈希完整性
 ├── check-rtos-examples.ts   # 校验 RTOS 场景示例解析与模拟快照
 ├── check-slides.py          # 校验 Slidev PPT 课件结构与大纲匹配度
@@ -26,11 +27,12 @@ tools/
 ### 工具脚本与 npm 命令映射表
 
 1. `check-course.py` -> `npm run check:course`
-2. `check-examples.py` -> `npm run check:examples`
-3. `check-booklets.py` -> `npm run check:booklets`
-4. `check-migration.py` -> `npm run check:migration`
-5. `check-slides.py` -> `npm run ppt:check` (严格模式: `npm run ppt:check:strict`)
-6. `format-markdown-cpp.py` -> `npm run format:cpp` (仅检查: `npm run format:cpp:check`)
+2. `check-mermaid.py` -> `npm run check:mermaid`
+3. `check-examples.py` -> `npm run check:examples`
+4. `check-booklets.py` -> `npm run check:booklets`
+5. `check-migration.py` -> `npm run check:migration`
+6. `check-slides.py` -> `npm run ppt:check` (严格模式: `npm run ppt:check:strict`)
+7. `format-markdown-cpp.py` -> `npm run format:cpp` (仅检查: `npm run format:cpp:check`)
 
 ## 使用方式（相关命令）
 
@@ -39,6 +41,12 @@ tools/
 ```bash
 # 检查课程文档结构与 Lab 代码落地点
 npm run check:course
+
+# 静态预检全仓 Mermaid 代码块（提交前可配合 scripts/hooks/pre-commit）
+npm run check:mermaid
+
+# 启用仓库自带 pre-commit hook（仅检查 staged 的 .md 文件）
+git config core.hooksPath scripts/hooks
 
 # 严格编译运行所有 examples 中的 C++ 代码
 npm run check:examples

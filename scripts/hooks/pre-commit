@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Run static Mermaid pre-checks only on staged Markdown files.
+staged_md=()
+while IFS= read -r file; do
+  [[ -n "$file" ]] && staged_md+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACM -- '*.md')
+
+if (( ${#staged_md[@]} > 0 )); then
+  python3 tools/check-mermaid.py "${staged_md[@]}"
+fi

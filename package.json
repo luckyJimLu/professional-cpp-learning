@@ -14,6 +14,7 @@
     "preview": "vite preview",
     "lint": "tsc --noEmit && eslint src",
     "check:course": "python3 tools/check-course.py",
+    "check:mermaid": "python3 tools/check-mermaid.py",
     "check:booklets": "python3 tools/check-booklets.py",
     "check:migration": "python3 tools/check-migration.py",
     "check:reference-cpp": "cd references/system-design-notes && bash scripts/check-cpp-examples.sh",
