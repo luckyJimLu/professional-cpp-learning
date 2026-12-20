@@ -109,12 +109,11 @@ export function FaqView() {
     <div className="docs-layout today-layout faq-page">
       <article className="guide-document">
         <header className="guide-title" id="faq-top">
-          <h1>C++ 常见问题与核心概念辨析 (FAQ)</h1>
+          <h1>C++ FAQ</h1>
           <p className="guide-lead">
-            按《Professional C++, 6th Edition》全书章节拆分的苏格拉底式精读问答
             {chapters.length > 0
-              ? `，共 ${chapters.length} 个章节 · ${totalQuestions} 组深度辨析。`
-              : "，涵盖底层机制、标准演进对比、代码示例与工程避坑准则。"}
+              ? `共 ${chapters.length} 章 · ${totalQuestions} 组核心问答。`
+              : "按章节整理的核心机制与工程避坑问答。"}
           </p>
         </header>
 

@@ -262,13 +262,15 @@
   display: none;
 }
 
-.docs-note-collapsible > summary strong::after {
+.docs-note-collapsible > summary strong::after,
+.lab-instructions > summary strong::after {
   content: " ▾";
   font-weight: 400;
   color: var(--ink-muted, var(--muted, #64748b));
 }
 
-.docs-note-collapsible[open] > summary strong::after {
+.docs-note-collapsible[open] > summary strong::after,
+.lab-instructions[open] > summary strong::after {
   content: " ▴";
 }
 

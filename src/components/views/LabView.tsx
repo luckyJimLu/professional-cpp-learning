@@ -158,18 +158,17 @@ export function LabView({
           <details ref={instructionsRef} className="lab-instructions">
             <summary>
               <strong>实验说明与自测清单</strong>
-              <span>点击展开或收起 ▾</span>
             </summary>
             <div className="lab-instructions-body">
               {lab ? (
                 <Markdown>{labInstructions(lab.body)}</Markdown>
               ) : (
-                <p>当前课程暂无独立实验说明，可先阅读本课概念与示例。</p>
+                <p>暂无独立实验说明，请先阅读本课概念与示例。</p>
               )}
 
               {lesson.labChecklist.length > 0 && (
                 <div className="checklist">
-                  <span className="eyebrow">CHECKLIST</span>
+                  <span className="eyebrow">自测清单</span>
                   {lesson.labChecklist.map((item) => (
                     <label key={item}>
                       <input type="checkbox" /> <span>{item}</span>
@@ -185,7 +184,7 @@ export function LabView({
                 onClick={() => setHint((value) => !value)}
                 type="button"
               >
-                {hint ? "隐藏提示" : "显示提示"}
+                {hint ? "隐藏提示" : "提示"}
               </button>
               {!customOrigin && (
                 <button
@@ -212,7 +211,7 @@ export function LabView({
                     }
                   </Markdown>
                 ) : (
-                  "复习本课的规范要点，以此作为实验自测清单。"
+                  "对照本课规范检查边界条件。"
                 )}
               </div>
             )}
@@ -220,14 +219,14 @@ export function LabView({
           {customOrigin && (
             <div className="custom-code-banner">
               <span>
-                已加载外部代码：<strong>{customOrigin}</strong>
+                外部代码：<strong>{customOrigin}</strong>
               </span>
               <button
                 className="ghost-button"
                 onClick={resetToLessonSource}
                 type="button"
               >
-                恢复课例源码
+                恢复课例
               </button>
             </div>
           )}
@@ -240,28 +239,24 @@ export function LabView({
           <header
             className={`lab-workbench-header ${lesson.labMode !== "rtos-sim" ? "is-compiler" : ""}`}
           >
-            <div>
-              <span className="eyebrow">工作区</span>
-              <h2 id="lab-workbench-title">
-                {lesson.labMode === "rtos-sim"
-                  ? "RTOS 并发模拟实验"
-                  : "代码、运行与内存分析"}
-              </h2>
-            </div>
+            <h2 id="lab-workbench-title">
+              {lesson.labMode === "rtos-sim"
+                ? "RTOS 并发模拟"
+                : "代码与运行"}
+            </h2>
             {lesson.labMode === "rtos-sim" && (
               <a
                 className="primary-button"
                 href={`${import.meta.env.BASE_URL}rtos.html?scenario=${encodeURIComponent(lesson.rtosScenario ?? "round-robin")}&day=${lesson.day}`}
               >
-                在模拟器中打开 ↗
+                打开模拟器 ↗
               </a>
             )}
           </header>
           {lesson.labMode === "rtos-sim" ? (
             <div className="custom-code-banner" style={{ margin: "16px" }}>
               <span>
-                本章使用确定性 RTOS
-                教学模拟器。选择“在模拟器中打开”后，可运行场景、回放任务切换并观察同步关系；打开页面本身不会标记实验完成。
+                本课使用 RTOS 模拟器运行场景并回放任务切换。
               </span>
             </div>
           ) : (
