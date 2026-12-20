@@ -79,6 +79,7 @@ export interface Lesson {
   steps: readonly StepDefinition[];
   labCode?: string;
   labChecklist: string[];
+  summary?: string;
   nextSummary?: string;
   stats?: {
     minutes: number;
@@ -301,6 +302,9 @@ async function loadLessonBody(entry: ContentLesson): Promise<void> {
   const labCode = main
     ? await bundleExample(`examples/day-${String(day).padStart(3, "0")}/main.cpp`, main)
     : extractCode(labSection);
+  const summary = body
+    .match(/^>\s*\*\*一句话结论\*\*[：:]\s*(.+)$/m)?.[1]
+    ?.trim();
   const lesson = lessons.find((item) => item.day === day);
   if (!lesson) return;
   Object.assign(lesson, {
@@ -318,6 +322,7 @@ async function loadLessonBody(entry: ContentLesson): Promise<void> {
     steps,
     labCode,
     labChecklist: extractChecklist(labSection),
+    summary,
     nextSummary: nextSection ? cleanInline(nextSection.body) : undefined,
   });
   bumpCourseVersion();

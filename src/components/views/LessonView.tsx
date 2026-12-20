@@ -123,14 +123,15 @@ export function LessonView({
         <header className="lesson-title-block">
           <div className="lesson-meta">
             <span>DAY {lesson.day}</span>
-            <span>第 {lesson.week} 周</span>
-            {lesson.chapter && <span>第 {lesson.chapter} 章</span>}
             <span>
-              约 {readingStats.minutes} 分钟阅读 ·{" "}
-              {readingStats.wordCount.toLocaleString()} 字
+              第 {lesson.week} 周{lesson.chapter ? ` · 第 ${lesson.chapter} 章` : ""}
             </span>
+            <span>约 {readingStats.minutes} 分钟</span>
           </div>
           <h1>{lesson.title}</h1>
+          {lesson.summary && (
+            <p className="lesson-tldr">{lesson.summary}</p>
+          )}
           <div className="lesson-rail-sticky">
             <div className="lesson-stage-desktop">
               <CompileRail
@@ -144,9 +145,7 @@ export function LessonView({
               <summary>
                 <span>
                   <small>当前阶段</small>
-                  <strong>
-                    {activeStep.label} · {activeStep.title}
-                  </strong>
+                  <strong>{activeStep.title}</strong>
                 </span>
                 <span className="lesson-stage-progress mono">
                   {completedSteps} / {steps.length}
@@ -178,12 +177,7 @@ export function LessonView({
               key={section.title}
             >
               <div className="section-heading">
-                <div>
-                  <span className="eyebrow">
-                    {definition.label} · {definition.title}
-                  </span>
-                  <h2>{section.title}</h2>
-                </div>
+                <h2>{section.title}</h2>
                 <div className="section-actions">
                   <button
                     className="review-later"
@@ -205,7 +199,7 @@ export function LessonView({
                     title="加入复盘薄弱点清单"
                   >
                     {queuedReview.has(section.step!)
-                      ? "已加入复习"
+                      ? "已标记"
                       : "稍后复习"}
                   </button>
                   <button
@@ -244,7 +238,7 @@ export function LessonView({
               href={`?view=lab&day=${lesson.day}`}
               className="primary-button"
             >
-              前往本课实验 →
+              打开实验 →
             </a>
             <a
               href={`https://github.com/luckyJimLu/professional-cpp-learning/blob/main/${lesson.path}`}
@@ -252,7 +246,7 @@ export function LessonView({
               rel="noreferrer"
               className="ghost-button"
             >
-              在 GitHub 查看本课 Markdown 源码
+              查看源码 ↗
             </a>
           </div>
 

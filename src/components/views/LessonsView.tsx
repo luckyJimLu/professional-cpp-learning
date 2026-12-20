@@ -71,8 +71,7 @@ export function LessonsView({
       <span className="course-row-content">
         <strong>{lesson.title}</strong>
         <small>
-          第 {lesson.week} 周 · 约{" "}
-          {(lesson.stats ?? calculateReadingStats(lesson.raw)).minutes} 分钟阅读
+          第 {lesson.week} 周 · {(lesson.stats ?? calculateReadingStats(lesson.raw)).minutes} 分钟
           {SLIDE_ENABLED_DAYS.has(lesson.day) && (
             <span
               style={{
@@ -82,7 +81,7 @@ export function LessonsView({
               }}
               title="本课包含配套 Slidev 工程蓝图课件"
             >
-              · 配套课件 ↗
+              · 课件
             </span>
           )}
         </small>
@@ -100,7 +99,7 @@ export function LessonsView({
       <div className="guide-document">
         <PageHeader
           title="课程"
-          description="按周逐步进阶，或按标题、天数与章节查找。每一课都从理解走向可运行的实验。"
+          description={`共 ${lessons.length} 节，按周进阶或直接搜索。`}
         />
         {target && (
           <Card
@@ -113,11 +112,11 @@ export function LessonsView({
                 <div className="guide-current-top">
                   <span className="page-eyebrow">
                     {currentDay && !lessonByDay(currentDay)
-                      ? "最新课程 · 回顾与巩固"
+                      ? "最新课程"
                       : "继续学习"}
                   </span>
                   <Badge variant="outline" className="guide-current-badge mono font-normal">
-                    第 {target.week} 周 · 课程共 {lessons.length} 节
+                    第 {target.week} 周
                   </Badge>
                 </div>
                 <strong>
