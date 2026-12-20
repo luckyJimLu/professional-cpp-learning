@@ -59,12 +59,27 @@
   border-radius: 4px;
 }
 
-.slidev-layout pre.slidev-code {
+/* 用 .slidev-layout 前缀抬高优先级，压过 theme-default prism.css 的
+   pre[class*="language-"] { white-space: pre }，保证长行换行而非截断 */
+.slidev-layout pre.slidev-code,
+.slidev-layout pre[class*="language-"] {
   font-family: var(--pc-font-mono);
   background: #0b1222 !important;
   border: 1px solid var(--pc-border);
   border-radius: var(--pc-radius);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
+  /* 长行（尤其中文行尾注释）允许换行，避免导出 PDF/PPTX 时在容器右缘被截断。
+     覆盖点：theme-default prism.css 对 code[class*="language-"] 设置 white-space:pre，
+     shiki 的 .line 行 span 继承该值导致截断，必须连 code 层一起覆盖 */
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+/* code 层只覆盖换行行为，不得带边框/背景 —— 内层 code 是 display:inline，
+   任何边框都会在每个行盒上画出横线伪影 */
+.slidev-layout pre.slidev-code code,
+.slidev-layout pre[class*="language-"] code {
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /* ---------- 封面 / 章节 ---------- */

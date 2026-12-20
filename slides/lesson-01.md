@@ -145,7 +145,7 @@ ppt: 1
 <div v-click="2" class="mt-4">
 <Callout type="good" title="核心边界">
 
-语言特性负责局部实现细节；而组件间「谁依赖谁」属于<strong>软件设计</strong>范畴。
+语言特性负责局部实现细节；而组件间「谁依赖谁」属于<span style="white-space:nowrap"><strong>软件设计</strong>范畴</span>。
 
 </Callout>
 </div>
@@ -1137,7 +1137,7 @@ ppt: 8
 
 <div v-click="2" class="pc-card info mt-3">
   <h3>人为 SFINAE</h3>
-  <p>用 <code>std::enable_if_t&lt;..., bool&gt; = true</code> 或尾置 <code>decltype(a + b)</code> 故意制造替换失败，从重载集剔除函数。</p>
+  <p>用 <code>std::enable_if_t&lt;..., bool&gt; = true</code> 或尾置 <span style="white-space:nowrap"><code>decltype(a + b)</code></span> 故意制造替换失败，从重载集剔除函数。</p>
 </div>
 
 </div>
@@ -1392,7 +1392,7 @@ public:
 
 - **编译期纯虚函数**：基类 `f()` 转发到派生类 `f_impl()`，避免忘记重写引发无限递归死循环
 - **防呆保护**：基类构造函数设为 `private` + `friend Derived;`，防止 `class D2 : public B<D1>` 写错模板参数
-- **不完整类型限制**：基类声明中不能直接引用 `typename D::value_type`（需在成员函数体内使用或用 `decltype(auto)`）
+- **不完整类型限制**：基类声明中不能直接引用 <span style="white-space:nowrap">`typename D::value_type`</span>（需在成员函数体内使用或用 `decltype(auto)`）
 
 </v-clicks>
 

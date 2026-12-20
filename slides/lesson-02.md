@@ -43,7 +43,8 @@ ppt: 1
 <svg viewBox="0 0 900 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="SOLID 架构罗盘：拆解耦合、塑造依赖方向、保障抽象契约可靠性">
 <circle cx="450" cy="150" r="92" fill="var(--pc-surface)" stroke="var(--pc-accent)" stroke-width="2"/>
 <text x="450" y="142" text-anchor="middle" fill="var(--pc-text)" font-size="22" style="font-size: 22px">可维护性 · 解耦</text>
-<text x="450" y="174" text-anchor="middle" fill="var(--pc-muted)" font-size="14" style="font-size: 14px">Maintainability · Decoupling</text>
+<text x="450" y="166" text-anchor="middle" fill="var(--pc-muted)" font-size="13" style="font-size: 13px">Maintainability</text>
+<text x="450" y="186" text-anchor="middle" fill="var(--pc-muted)" font-size="13" style="font-size: 13px">Decoupling</text>
 <g v-click="1" fill="var(--pc-accent)">
 <path d="M 100 80 H 320 V 120 H 356 M 100 220 H 320 V 180 H 356" fill="none" stroke="var(--pc-accent)" stroke-width="2"/>
 <text x="40" y="50" font-size="19" style="font-size: 19px">S · SRP 单一职责</text><text x="40" y="246" font-size="19" style="font-size: 19px">I · ISP 接口隔离</text><text x="40" y="148" font-size="15" style="font-size: 15px">拆解耦合</text>
@@ -238,7 +239,7 @@ ppt: 3
 
 # Specification 分离判定与过滤
 
-<div class="grid grid-cols-2 gap-4 [&_pre]:whitespace-pre-wrap [&_code]:!whitespace-pre-wrap [&_code]:!break-all">
+<div class="grid grid-cols-2 gap-4 [&_pre]:whitespace-pre-wrap [&_code]:!whitespace-pre-wrap">
 <div>
 
 ### 修改 ProductFilter
@@ -776,11 +777,15 @@ ppt: 9
 | OOP 动态多态 | 新增派生类 | 基类新增虚函数，污染所有子类 |
 | Procedural：enum + switch | 修改枚举与所有 switch | 新增操作 |
 
+<div class="mt-4">
+
 <Callout type="info" title="The Expression Problem">
 
 经典 Visitor 为 OOP 体系引入“轻松添加新操作”，代价是锁死类型集合。
 
 </Callout>
+
+</div>
 
 <div class="pc-next">双重分发锁死类型集合</div>
 
