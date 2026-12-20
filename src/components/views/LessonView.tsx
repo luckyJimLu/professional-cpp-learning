@@ -168,7 +168,8 @@ export function LessonView({
           if (!section.step) return null;
           const definition = steps.find(
             (step) => step.key === section.step,
-          )!;
+          );
+          if (!definition) return null;
           const complete = isStepComplete(lesson.day, section.step);
           return (
             <section

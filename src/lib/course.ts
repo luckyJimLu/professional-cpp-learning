@@ -35,7 +35,23 @@ export const LEGACY_STEP_DEFS: readonly StepDefinition[] = [
   { key: "pass", label: "PASS", title: "Quiz" },
 ];
 
-const TEN_STAGE_START_DAY = 67;
+export const COMPACT_STEP_DEFS: readonly StepDefinition[] = [
+  { key: "concept", label: "CONCEPT", title: "核心概念" },
+  { key: "refactor", label: "REFACTOR", title: "C → C++" },
+  { key: "review", label: "PITFALLS", title: "常见坑" },
+  { key: "rules", label: "RULES", title: "边界与规范" },
+  { key: "lab", label: "LAB", title: "实验" },
+  { key: "pass", label: "QUIZ", title: "自测" },
+];
+
+const COMPACT_SECTION_STEPS: Record<string, StepKey> = {
+  "核心概念与代码": "concept",
+  "C vs Modern C++": "refactor",
+  "常见坑": "review",
+  "Embedded 边界与规范": "rules",
+  "可编译 Lab": "lab",
+  "自测与设计题": "pass",
+};
 
 export interface LessonSection {
   title: string;
@@ -142,7 +158,11 @@ function sectionStep(
   title: string,
   steps: readonly StepDefinition[],
 ): StepKey | undefined {
-  const marker = title.trim()[0];
+  const trimmed = title.trim();
+  if (trimmed in COMPACT_SECTION_STEPS) {
+    return COMPACT_SECTION_STEPS[trimmed];
+  }
+  const marker = trimmed[0];
   const index = "①②③④⑤⑥⑦⑧⑨⑩".indexOf(marker);
   return index >= 0 ? steps[index]?.key : undefined;
 }
@@ -153,10 +173,17 @@ function splitSections(body: string): {
 } {
   const heading = /^##\s+(.+)$/gm;
   const matches = [...body.matchAll(heading)];
+  const hasCompactStages =
+    matches.length > 0 &&
+    matches.every((match) => match[1].trim() in COMPACT_SECTION_STEPS);
   const hasTenStages = matches.some((match) =>
     /^[⑨⑩]/.test(match[1].trim()),
   );
-  const steps = hasTenStages ? STEP_DEFS : LEGACY_STEP_DEFS;
+  const steps = hasCompactStages
+    ? COMPACT_STEP_DEFS
+    : hasTenStages
+      ? STEP_DEFS
+      : LEGACY_STEP_DEFS;
   if (!matches.length) return { sections: [], steps };
 
   const sections = matches.map((match, index) => {
@@ -233,8 +260,7 @@ export const lessons: Lesson[] = [];
 
 export function stepDefsForDay(day: number): readonly StepDefinition[] {
   return (
-    lessons.find((lesson) => lesson.day === day)?.steps ??
-    (day >= TEN_STAGE_START_DAY ? STEP_DEFS : LEGACY_STEP_DEFS)
+    lessons.find((lesson) => lesson.day === day)?.steps ?? COMPACT_STEP_DEFS
   );
 }
 
@@ -355,7 +381,7 @@ function buildLessonFromManifestEntry(entry: ContentLesson): Lesson {
     path: entry.path,
     raw: "",
     sections: [],
-    steps: day >= TEN_STAGE_START_DAY ? STEP_DEFS : LEGACY_STEP_DEFS,
+    steps: COMPACT_STEP_DEFS,
     labCode: undefined,
     labChecklist: [],
     nextSummary: undefined,
