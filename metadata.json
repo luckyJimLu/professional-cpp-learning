@@ -1,5 +1,5 @@
 {
   "name": "Professional C++ Learning Console",
-  "description": "基于 Professional C++ (6th Edition) 的工程化现代 C++23 在线学习平台，集成每日课程、浏览器内 Clang/WASM 实验、内存可视化、RTOS 并发模拟器与仙途现代 C++ 修仙录子模块。",
+  "description": "基于 Professional C++ (6th Edition) 的工程化现代 C++23 在线学习平台，集成每日课程、浏览器内 Clang/WASM 实验、内存可视化与 RTOS 并发模拟器。",
   "requestFramePermissions": []
 }

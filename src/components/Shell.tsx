@@ -205,7 +205,7 @@ export function Shell({
   const layoutMode =
     view === "lesson"
       ? "read"
-      : ["lab", "slides", "search", "visualizer", "xiantu"].includes(view)
+      : ["lab", "slides", "search", "visualizer"].includes(view)
         ? "operate"
         : "browse";
 
@@ -215,7 +215,6 @@ export function Shell({
     "topics",
     "guidelines",
     "booklets",
-    "xiantu",
   ].includes(view);
 
   return (

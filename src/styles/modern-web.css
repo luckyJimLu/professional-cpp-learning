@@ -183,44 +183,6 @@
   }
 }
 
-/*    B) Horizontal scroller edge fades (.xt-chapter-tabs with hidden scrollbar) */
-@supports (animation-timeline: scroll(self inline)) {
-  @keyframes reveal-fade-start {
-    to {
-      --fade-start: var(--fade-size);
-    }
-  }
-
-  @keyframes hide-fade-end {
-    from {
-      --fade-end: var(--fade-size);
-    }
-  }
-
-  .xt-chapter-tabs {
-    --fade-size: 2.25rem;
-    --fade-dir: right;
-    --fade-start-pos: 0;
-    --fade-end-pos: 100%;
-    scroll-padding-inline: var(--fade-size);
-    mask:
-      linear-gradient(black, black) no-clip subtract,
-      linear-gradient(to var(--fade-dir), black, transparent)
-        var(--fade-start-pos) 0 / var(--fade-start) 100% no-repeat no-clip,
-      linear-gradient(to var(--fade-dir), transparent, black)
-        var(--fade-end-pos) 0 / var(--fade-end) 100% no-repeat no-clip;
-    animation: reveal-fade-start linear both, hide-fade-end linear both;
-    animation-timeline: scroll(self inline);
-    animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
-  }
-
-  .xt-chapter-tabs:dir(rtl) {
-    --fade-dir: left;
-    --fade-start-pos: 100%;
-    --fade-end-pos: 0;
-  }
-}
-
 /* --------------------------------------------------------------------------
  * 4. Content-First Noise Reduction & Legibility
  *    - Single-column focused Today layout (no redundant aside TOC)

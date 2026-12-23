@@ -52,11 +52,6 @@ const VisualizerView = lazy(() =>
     default: m.VisualizerView,
   })),
 );
-const XianTuView = lazy(() =>
-  import("./components/views/XianTuView").then((m) => ({
-    default: m.XianTuView,
-  })),
-);
 
 const LAST_LESSON_STORAGE_KEY = "professional-cpp-learning:last-lesson-day";
 
@@ -184,14 +179,6 @@ export function App() {
   }
 
   const renderView = () => {
-    if (view === "xiantu") {
-      return (
-        <Suspense fallback={<ViewFallback />}>
-          <XianTuView />
-        </Suspense>
-      );
-    }
-
     if (!ready && lessons.length === 0 && ["today", "lessons", "lesson", "lab", "review"].includes(view)) {
       return <ViewFallback />;
     }
